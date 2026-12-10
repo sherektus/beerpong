@@ -1,17 +1,22 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AppData, ExcelImportPreview, Meeting, Placement, Player } from '../types'
+import {
+  changeCloudPasscode,
+  checkCloudRevision,
+  clearStoredPasscode,
+  CloudAuthError,
+  fetchCloudSeasonData,
+  loadStoredPasscode,
+  saveCloudSeasonData,
+  storePasscode,
+} from '../utils/cloud'
 import {
   calculateLeaderboard,
   isSameName,
   normalizePlayerName,
   sortMeetingsByDateDesc,
 } from '../utils/scoring'
-import {
-  createEmptyAppData,
-  generateId,
-  loadAppData,
-  saveAppData,
-} from '../utils/storage'
+import { createEmptyAppData, generateId, saveAppData } from '../utils/storage'
 
 export interface ActionResult<T = undefined> {
   ok: boolean
@@ -19,12 +24,262 @@ export interface ActionResult<T = undefined> {
   data?: T
 }
 
-export function useBeerpongData() {
-  const [data, setData] = useState<AppData>(() => loadAppData())
+export type SyncStatus = 'synced' | 'saving' | 'refreshing' | 'error'
+
+interface UseBeerpongDataOptions {
+  onRemoteUpdate?: () => void
+  onSyncError?: (message: string) => void
+  onConflict?: () => void
+}
+
+export function useBeerpongData(options: UseBeerpongDataOptions = {}) {
+  const [data, setData] = useState<AppData>(() => createEmptyAppData())
+  const [isUnlocked, setIsUnlocked] = useState(false)
+  const [isCheckingStored, setIsCheckingStored] = useState(true)
+  const [isAuthSubmitting, setIsAuthSubmitting] = useState(false)
+  const [authError, setAuthError] = useState<string | null>(null)
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>('synced')
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null)
+
+  const passcodeRef = useRef<string | null>(null)
+  const rememberRef = useRef<boolean>(true)
+  const dataRef = useRef<AppData>(data)
+  const revisionRef = useRef<number>(1)
+  const savingRef = useRef<boolean>(false)
+  const pendingSaveRef = useRef<AppData | null>(null)
+  const optionsRef = useRef(options)
 
   useEffect(() => {
-    saveAppData(data)
-  }, [data])
+    optionsRef.current = options
+  }, [options])
+
+  const lockApp = useCallback((message?: string) => {
+    clearStoredPasscode()
+    passcodeRef.current = null
+    pendingSaveRef.current = null
+    savingRef.current = false
+    setIsUnlocked(false)
+    setData(createEmptyAppData())
+    dataRef.current = createEmptyAppData()
+    revisionRef.current = 1
+    setLastSyncedAt(null)
+    setSyncStatus('synced')
+    setAuthError(message ?? null)
+  }, [])
+
+  const applyCloudSnapshot = useCallback((nextData: AppData, revision: number, updatedAt: string) => {
+    dataRef.current = nextData
+    revisionRef.current = revision
+    setData(nextData)
+    saveAppData(nextData)
+    setLastSyncedAt(updatedAt)
+    setSyncStatus('synced')
+  }, [])
+
+  const unlockWithPasscode = useCallback(
+    async (passcode: string, remember: boolean): Promise<boolean> => {
+      setIsAuthSubmitting(true)
+      setAuthError(null)
+      try {
+        const snapshot = await fetchCloudSeasonData(passcode)
+        passcodeRef.current = passcode
+        rememberRef.current = remember
+        storePasscode(passcode, remember)
+        applyCloudSnapshot(snapshot.data, snapshot.revision, snapshot.updatedAt)
+        setIsUnlocked(true)
+        return true
+      } catch (err) {
+        if (err instanceof CloudAuthError) {
+          setAuthError(err.message)
+        } else {
+          setAuthError(
+            err instanceof Error
+              ? err.message
+              : 'Ühendus pilveandmebaasiga ebaõnnestus. Kontrolli internetiühendust.',
+          )
+        }
+        return false
+      } finally {
+        setIsAuthSubmitting(false)
+      }
+    },
+    [applyCloudSnapshot],
+  )
+
+  // Automaatne sisenemine meeldejäetud koodiga lehe laadimisel
+  useEffect(() => {
+    let active = true
+    const stored = loadStoredPasscode()
+    if (!stored) {
+      setIsCheckingStored(false)
+      return
+    }
+
+    fetchCloudSeasonData(stored.passcode)
+      .then((snapshot) => {
+        if (!active) return
+        passcodeRef.current = stored.passcode
+        rememberRef.current = stored.remember
+        applyCloudSnapshot(snapshot.data, snapshot.revision, snapshot.updatedAt)
+        setIsUnlocked(true)
+      })
+      .catch((err) => {
+        if (!active) return
+        if (err instanceof CloudAuthError) {
+          clearStoredPasscode()
+          setAuthError('Salvestatud ligipääsukood ei kehti enam. Sisesta uus kood.')
+        } else {
+          setAuthError('Ühendus serveriga ebaõnnestus. Proovi uuesti siseneda.')
+        }
+      })
+      .finally(() => {
+        if (active) setIsCheckingStored(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [applyCloudSnapshot])
+
+  const flushCloudSave = useCallback(async () => {
+    if (savingRef.current) return
+    const passcode = passcodeRef.current
+    if (!passcode) return
+
+    savingRef.current = true
+    setSyncStatus('saving')
+
+    try {
+      while (pendingSaveRef.current) {
+        const toSave = pendingSaveRef.current
+        pendingSaveRef.current = null
+
+        const result = await saveCloudSeasonData(passcode, toSave, revisionRef.current)
+
+        if (result.conflict) {
+          pendingSaveRef.current = null
+          applyCloudSnapshot(result.data, result.revision, result.updatedAt)
+          optionsRef.current.onConflict?.()
+          break
+        }
+
+        revisionRef.current = result.revision
+        setLastSyncedAt(result.updatedAt)
+        setSyncStatus('synced')
+      }
+    } catch (err) {
+      if (err instanceof CloudAuthError) {
+        lockApp('Ligipääsukood on vahepeal muutunud. Sisesta uus kood.')
+        return
+      }
+      setSyncStatus('error')
+      optionsRef.current.onSyncError?.(
+        err instanceof Error
+          ? `Pilve salvestamine ebaõnnestus: ${err.message}`
+          : 'Pilve salvestamine ebaõnnestus. Kontrolli internetiühendust.',
+      )
+    } finally {
+      savingRef.current = false
+    }
+  }, [applyCloudSnapshot, lockApp])
+
+  const commitData = useCallback(
+    (updater: (prev: AppData) => AppData) => {
+      const next = updater(dataRef.current)
+      dataRef.current = next
+      setData(next)
+      saveAppData(next)
+      pendingSaveRef.current = next
+      void flushCloudSave()
+    },
+    [flushCloudSave],
+  )
+
+  const refreshFromCloud = useCallback(
+    async (silentIfUnchanged = false): Promise<boolean> => {
+      const passcode = passcodeRef.current
+      if (!passcode || savingRef.current || pendingSaveRef.current) return false
+
+      if (!silentIfUnchanged) {
+        setSyncStatus('refreshing')
+      }
+
+      try {
+        if (silentIfUnchanged) {
+          const check = await checkCloudRevision(passcode)
+          if (check.revision === revisionRef.current) {
+            return false
+          }
+        }
+
+        const snapshot = await fetchCloudSeasonData(passcode)
+        const changed = snapshot.revision !== revisionRef.current
+        applyCloudSnapshot(snapshot.data, snapshot.revision, snapshot.updatedAt)
+        if (changed && silentIfUnchanged) {
+          optionsRef.current.onRemoteUpdate?.()
+        }
+        return changed
+      } catch (err) {
+        if (err instanceof CloudAuthError) {
+          lockApp('Ligipääsukood on vahepeal muutunud. Sisesta uus kood.')
+          return false
+        }
+        if (!silentIfUnchanged) {
+          setSyncStatus('error')
+          optionsRef.current.onSyncError?.('Andmete värskendamine pilvest ebaõnnestus.')
+        }
+        return false
+      }
+    },
+    [applyCloudSnapshot, lockApp],
+  )
+
+  // Automaatne taustasünkroonimine (iga 8 sekundi järel ja akna fookusesse naastes)
+  useEffect(() => {
+    if (!isUnlocked) return
+
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void refreshFromCloud(true)
+      }
+    }, 8000)
+
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshFromCloud(true)
+      }
+    }
+
+    window.addEventListener('focus', handleVisibilityOrFocus)
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus)
+
+    return () => {
+      window.clearInterval(intervalId)
+      window.removeEventListener('focus', handleVisibilityOrFocus)
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus)
+    }
+  }, [isUnlocked, refreshFromCloud])
+
+  const updatePasscode = useCallback(
+    async (currentPasscode: string, newPasscode: string): Promise<ActionResult> => {
+      if (newPasscode.length < 4) {
+        return { ok: false, error: 'Uus ligipääsukood peab olema vähemalt 4 märki pikk.' }
+      }
+      try {
+        await changeCloudPasscode(currentPasscode, newPasscode)
+        passcodeRef.current = newPasscode
+        storePasscode(newPasscode, rememberRef.current)
+        return { ok: true }
+      } catch (err) {
+        return {
+          ok: false,
+          error:
+            err instanceof Error ? err.message : 'Ligipääsukoodi muutmine ebaõnnestus.',
+        }
+      }
+    },
+    [],
+  )
 
   const leaderboard = useMemo(
     () => calculateLeaderboard(data.players, data.meetings),
@@ -42,7 +297,7 @@ export function useBeerpongData() {
       if (!name) {
         return { ok: false, error: 'Sisesta mängija nimi.' }
       }
-      const existing = data.players.find((p) => isSameName(p.name, name))
+      const existing = dataRef.current.players.find((p) => isSameName(p.name, name))
       if (existing) {
         return {
           ok: false,
@@ -54,7 +309,7 @@ export function useBeerpongData() {
         name,
         createdAt: new Date().toISOString(),
       }
-      setData((prev) => {
+      commitData((prev) => {
         if (prev.players.some((p) => isSameName(p.name, name))) return prev
         return {
           ...prev,
@@ -63,7 +318,7 @@ export function useBeerpongData() {
       })
       return { ok: true, data: newPlayer }
     },
-    [data.players],
+    [commitData],
   )
 
   const renamePlayer = useCallback(
@@ -72,7 +327,7 @@ export function useBeerpongData() {
       if (!name) {
         return { ok: false, error: 'Mängija nimi ei tohi olla tühi.' }
       }
-      const conflict = data.players.find(
+      const conflict = dataRef.current.players.find(
         (p) => p.id !== playerId && isSameName(p.name, name),
       )
       if (conflict) {
@@ -82,7 +337,7 @@ export function useBeerpongData() {
         }
       }
       let updated: Player | undefined
-      setData((prev) => ({
+      commitData((prev) => ({
         ...prev,
         players: prev.players.map((p) => {
           if (p.id !== playerId) return p
@@ -92,19 +347,22 @@ export function useBeerpongData() {
       }))
       return { ok: true, data: updated }
     },
-    [data.players],
+    [commitData],
   )
 
-  const deletePlayer = useCallback((playerId: string): void => {
-    setData((prev) => ({
-      ...prev,
-      players: prev.players.filter((p) => p.id !== playerId),
-      meetings: prev.meetings.map((m) => ({
-        ...m,
-        results: m.results.filter((r) => r.playerId !== playerId),
-      })),
-    }))
-  }, [])
+  const deletePlayer = useCallback(
+    (playerId: string): void => {
+      commitData((prev) => ({
+        ...prev,
+        players: prev.players.filter((p) => p.id !== playerId),
+        meetings: prev.meetings.map((m) => ({
+          ...m,
+          results: m.results.filter((r) => r.playerId !== playerId),
+        })),
+      }))
+    },
+    [commitData],
+  )
 
   const addMeeting = useCallback(
     (rawName: string, date: string): ActionResult<Meeting> => {
@@ -122,13 +380,13 @@ export function useBeerpongData() {
         results: [],
         createdAt: new Date().toISOString(),
       }
-      setData((prev) => ({
+      commitData((prev) => ({
         ...prev,
         meetings: [...prev.meetings, newMeeting],
       }))
       return { ok: true, data: newMeeting }
     },
-    [],
+    [commitData],
   )
 
   const updateMeeting = useCallback(
@@ -140,7 +398,7 @@ export function useBeerpongData() {
       if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
         return { ok: false, error: 'Vali korrektne kuupäev.' }
       }
-      setData((prev) => ({
+      commitData((prev) => ({
         ...prev,
         meetings: prev.meetings.map((m) =>
           m.id === meetingId ? { ...m, name, date } : m,
@@ -148,19 +406,22 @@ export function useBeerpongData() {
       }))
       return { ok: true }
     },
-    [],
+    [commitData],
   )
 
-  const deleteMeeting = useCallback((meetingId: string): void => {
-    setData((prev) => ({
-      ...prev,
-      meetings: prev.meetings.filter((m) => m.id !== meetingId),
-    }))
-  }, [])
+  const deleteMeeting = useCallback(
+    (meetingId: string): void => {
+      commitData((prev) => ({
+        ...prev,
+        meetings: prev.meetings.filter((m) => m.id !== meetingId),
+      }))
+    },
+    [commitData],
+  )
 
   const addResultToMeeting = useCallback(
     (meetingId: string, playerId: string, placement: Placement): ActionResult => {
-      const meeting = data.meetings.find((m) => m.id === meetingId)
+      const meeting = dataRef.current.meetings.find((m) => m.id === meetingId)
       if (!meeting) {
         return { ok: false, error: 'Üldkoosolekut ei leitud.' }
       }
@@ -170,7 +431,7 @@ export function useBeerpongData() {
           error: 'See mängija on sellel üldkoosolekul juba lisatud.',
         }
       }
-      setData((prev) => ({
+      commitData((prev) => ({
         ...prev,
         meetings: prev.meetings.map((m) => {
           if (m.id !== meetingId) return m
@@ -183,7 +444,7 @@ export function useBeerpongData() {
       }))
       return { ok: true }
     },
-    [data.meetings],
+    [commitData],
   )
 
   const addNewPlayerAndResult = useCallback(
@@ -196,12 +457,12 @@ export function useBeerpongData() {
       if (!name) {
         return { ok: false, error: 'Sisesta mängija nimi.' }
       }
-      const meeting = data.meetings.find((m) => m.id === meetingId)
+      const meeting = dataRef.current.meetings.find((m) => m.id === meetingId)
       if (!meeting) {
         return { ok: false, error: 'Üldkoosolekut ei leitud.' }
       }
 
-      const existing = data.players.find((p) => isSameName(p.name, name))
+      const existing = dataRef.current.players.find((p) => isSameName(p.name, name))
       if (existing) {
         if (meeting.results.some((r) => r.playerId === existing.id)) {
           return {
@@ -209,7 +470,7 @@ export function useBeerpongData() {
             error: `Mängija „${existing.name}“ on sellel üldkoosolekul juba lisatud.`,
           }
         }
-        setData((prev) => ({
+        commitData((prev) => ({
           ...prev,
           meetings: prev.meetings.map((m) => {
             if (m.id !== meetingId) return m
@@ -228,7 +489,7 @@ export function useBeerpongData() {
         name,
         createdAt: new Date().toISOString(),
       }
-      setData((prev) => ({
+      commitData((prev) => ({
         ...prev,
         players: [...prev.players, newPlayer],
         meetings: prev.meetings.map((m) =>
@@ -239,7 +500,7 @@ export function useBeerpongData() {
       }))
       return { ok: true, data: { player: newPlayer, createdNew: true } }
     },
-    [data.meetings, data.players],
+    [commitData],
   )
 
   const addBatchResultsToMeeting = useCallback(
@@ -247,7 +508,7 @@ export function useBeerpongData() {
       meetingId: string,
       entries: Array<{ playerId?: string; playerName?: string; placement: Placement }>,
     ): ActionResult<{ addedCount: number; createdPlayersCount: number; skippedCount: number }> => {
-      const meeting = data.meetings.find((m) => m.id === meetingId)
+      const meeting = dataRef.current.meetings.find((m) => m.id === meetingId)
       if (!meeting) {
         return { ok: false, error: 'Üldkoosolekut ei leitud.' }
       }
@@ -256,7 +517,7 @@ export function useBeerpongData() {
       let createdPlayersCount = 0
       let skippedCount = 0
 
-      setData((prev) => {
+      commitData((prev) => {
         const nextPlayers = [...prev.players]
         const targetMeeting = prev.meetings.find((m) => m.id === meetingId)
         if (!targetMeeting) return prev
@@ -312,12 +573,12 @@ export function useBeerpongData() {
         data: { addedCount, createdPlayersCount, skippedCount },
       }
     },
-    [data.meetings],
+    [commitData],
   )
 
   const updateResultPlacement = useCallback(
     (meetingId: string, playerId: string, placement: Placement): void => {
-      setData((prev) => ({
+      commitData((prev) => ({
         ...prev,
         meetings: prev.meetings.map((m) =>
           m.id === meetingId
@@ -331,12 +592,12 @@ export function useBeerpongData() {
         ),
       }))
     },
-    [],
+    [commitData],
   )
 
   const removeResultFromMeeting = useCallback(
     (meetingId: string, playerId: string): void => {
-      setData((prev) => ({
+      commitData((prev) => ({
         ...prev,
         meetings: prev.meetings.map((m) =>
           m.id === meetingId
@@ -348,7 +609,7 @@ export function useBeerpongData() {
         ),
       }))
     },
-    [],
+    [commitData],
   )
 
   const importFromExcelPreview = useCallback(
@@ -361,9 +622,12 @@ export function useBeerpongData() {
       let playersCreated = 0
       let resultsImported = 0
 
-      setData((prev) => {
+      commitData((prev) => {
         const basePlayers = mode === 'replace' ? [] : [...prev.players]
-        const baseMeetings = mode === 'replace' ? [] : prev.meetings.map((m) => ({ ...m, results: [...m.results] }))
+        const baseMeetings =
+          mode === 'replace'
+            ? []
+            : prev.meetings.map((m) => ({ ...m, results: [...m.results] }))
 
         const ensurePlayer = (rawName: string): Player => {
           const cleanName = normalizePlayerName(rawName)
@@ -437,21 +701,34 @@ export function useBeerpongData() {
 
       return { meetingsAdded, meetingsUpdated, playersCreated, resultsImported }
     },
-    [],
+    [commitData],
   )
 
-  const restoreData = useCallback((nextData: AppData): void => {
-    setData(nextData)
-  }, [])
+  const restoreData = useCallback(
+    (nextData: AppData): void => {
+      commitData(() => nextData)
+    },
+    [commitData],
+  )
 
   const clearAllData = useCallback((): void => {
-    setData(createEmptyAppData())
-  }, [])
+    commitData(() => createEmptyAppData())
+  }, [commitData])
 
   return {
     data,
     leaderboard,
     sortedMeetings,
+    isUnlocked,
+    isCheckingStored,
+    isAuthSubmitting,
+    authError,
+    syncStatus,
+    lastSyncedAt,
+    unlockWithPasscode,
+    lockApp,
+    refreshFromCloud,
+    updatePasscode,
     addPlayer,
     renamePlayer,
     deletePlayer,

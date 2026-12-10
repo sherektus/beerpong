@@ -6,6 +6,7 @@ import {
   FileText,
   HardDriveDownload,
   HardDriveUpload,
+  KeyRound,
   RefreshCw,
   Trash2,
   Upload,
@@ -31,13 +32,17 @@ import { parseBackupJson, serializeBackupJson } from '../utils/storage'
 
 interface DataModalProps {
   isOpen: boolean
-  initialSection?: 'import' | 'export' | 'backup'
+  initialSection?: 'import' | 'export' | 'backup' | 'security'
   data: AppData
   leaderboard: LeaderboardEntry[]
   onClose: () => void
   onImportExcel: (preview: ExcelImportPreview, mode: 'merge' | 'replace') => void
   onRestoreBackup: (restored: AppData) => void
   onRequestClearAll: () => void
+  onChangePasscode: (
+    currentPasscode: string,
+    newPasscode: string,
+  ) => Promise<{ ok: boolean; error?: string }>
   onNotify: (type: 'success' | 'error' | 'info', text: string) => void
 }
 
@@ -50,9 +55,12 @@ export function DataModal({
   onImportExcel,
   onRestoreBackup,
   onRequestClearAll,
+  onChangePasscode,
   onNotify,
 }: DataModalProps) {
-  const [section, setSection] = useState<'import' | 'export' | 'backup'>(initialSection)
+  const [section, setSection] = useState<'import' | 'export' | 'backup' | 'security'>(
+    initialSection,
+  )
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [valueMode, setValueMode] = useState<ExcelValueMode>('auto')
   const [importMode, setImportMode] = useState<'merge' | 'replace'>('merge')
@@ -63,6 +71,12 @@ export function DataModal({
   const [backupCandidate, setBackupCandidate] = useState<AppData | null>(null)
   const [backupFileName, setBackupFileName] = useState<string>('')
   const [backupError, setBackupError] = useState<string | null>(null)
+
+  const [currentPasscode, setCurrentPasscode] = useState('')
+  const [newPasscode, setNewPasscode] = useState('')
+  const [confirmPasscode, setConfirmPasscode] = useState('')
+  const [passcodeError, setPasscodeError] = useState<string | null>(null)
+  const [isUpdatingPasscode, setIsUpdatingPasscode] = useState(false)
 
   const excelInputRef = useRef<HTMLInputElement>(null)
   const backupInputRef = useRef<HTMLInputElement>(null)
@@ -77,6 +91,10 @@ export function DataModal({
       setBackupCandidate(null)
       setBackupFileName('')
       setBackupError(null)
+      setCurrentPasscode('')
+      setNewPasscode('')
+      setConfirmPasscode('')
+      setPasscodeError(null)
     }
   }, [isOpen, initialSection])
 
@@ -158,6 +176,34 @@ export function DataModal({
     onClose()
   }
 
+  const handlePasscodeSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setPasscodeError(null)
+    if (!currentPasscode) {
+      setPasscodeError('Sisesta praegune ligipääsukood.')
+      return
+    }
+    if (newPasscode.length < 4) {
+      setPasscodeError('Uus ligipääsukood peab olema vähemalt 4 märki pikk.')
+      return
+    }
+    if (newPasscode !== confirmPasscode) {
+      setPasscodeError('Uus kood ja kinnitus ei ühti.')
+      return
+    }
+    setIsUpdatingPasscode(true)
+    const res = await onChangePasscode(currentPasscode, newPasscode)
+    setIsUpdatingPasscode(false)
+    if (!res.ok) {
+      setPasscodeError(res.error ?? 'Ligipääsukoodi muutmine ebaõnnestus.')
+      return
+    }
+    setCurrentPasscode('')
+    setNewPasscode('')
+    setConfirmPasscode('')
+    onNotify('success', 'Ligipääsukood muudeti edukalt!')
+  }
+
   if (!isOpen) return null
 
   return (
@@ -193,42 +239,54 @@ export function DataModal({
         </div>
 
         {/* Sektsiooni vahelehed */}
-        <div className="grid grid-cols-3 gap-1 p-2 bg-[#081021] border-b border-slate-800/80">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-2 bg-[#081021] border-b border-slate-800/80">
           <button
             type="button"
             onClick={() => setSection('import')}
-            className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
+            className={`flex items-center justify-center gap-1.5 py-2.5 px-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
               section === 'import'
                 ? 'bg-amber-400 text-slate-950 shadow'
                 : 'text-slate-300 hover:bg-slate-800/60'
             }`}
           >
-            <Upload className="w-4 h-4" />
+            <Upload className="w-4 h-4 shrink-0" />
             <span>Exceli import</span>
           </button>
           <button
             type="button"
             onClick={() => setSection('export')}
-            className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
+            className={`flex items-center justify-center gap-1.5 py-2.5 px-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
               section === 'export'
                 ? 'bg-amber-400 text-slate-950 shadow'
                 : 'text-slate-300 hover:bg-slate-800/60'
             }`}
           >
-            <Download className="w-4 h-4" />
+            <Download className="w-4 h-4 shrink-0" />
             <span>Eksport</span>
           </button>
           <button
             type="button"
             onClick={() => setSection('backup')}
-            className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
+            className={`flex items-center justify-center gap-1.5 py-2.5 px-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
               section === 'backup'
                 ? 'bg-amber-400 text-slate-950 shadow'
                 : 'text-slate-300 hover:bg-slate-800/60'
             }`}
           >
-            <HardDriveDownload className="w-4 h-4" />
+            <HardDriveDownload className="w-4 h-4 shrink-0" />
             <span>Varukoopia</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSection('security')}
+            className={`flex items-center justify-center gap-1.5 py-2.5 px-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+              section === 'security'
+                ? 'bg-amber-400 text-slate-950 shadow'
+                : 'text-slate-300 hover:bg-slate-800/60'
+            }`}
+          >
+            <KeyRound className="w-4 h-4 shrink-0" />
+            <span>Ligipääsukood</span>
           </button>
         </div>
 
@@ -633,6 +691,74 @@ export function DataModal({
                 </button>
               </div>
             </div>
+          )}
+
+          {section === 'security' && (
+            <form onSubmit={handlePasscodeSubmit} className="space-y-4">
+              <div className="p-4 rounded-xl bg-[#0e1a33] border border-slate-700/50 space-y-1">
+                <h3 className="font-bold text-white text-sm sm:text-base">
+                  Muuda ühist ligipääsukoodi
+                </h3>
+                <p className="text-xs text-slate-400">
+                  Koodi muutmisel peavad teised kasutajad uuesti sisenema uue koodiga. Kood
+                  salvestatakse andmebaasis turvalise bcrypt-räsina.
+                </p>
+              </div>
+
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">
+                    Praegune kood
+                  </label>
+                  <input
+                    type="password"
+                    value={currentPasscode}
+                    onChange={(e) => setCurrentPasscode(e.target.value)}
+                    placeholder="Sisesta praegune ligipääsukood"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#060c18] border border-slate-700 text-sm text-white focus:outline-none focus:border-amber-400"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">
+                    Uus kood (vähemalt 4 märki)
+                  </label>
+                  <input
+                    type="password"
+                    value={newPasscode}
+                    onChange={(e) => setNewPasscode(e.target.value)}
+                    placeholder="Sisesta uus ligipääsukood"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#060c18] border border-slate-700 text-sm text-white focus:outline-none focus:border-amber-400"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">
+                    Korda uut koodi
+                  </label>
+                  <input
+                    type="password"
+                    value={confirmPasscode}
+                    onChange={(e) => setConfirmPasscode(e.target.value)}
+                    placeholder="Sisesta uus kood uuesti"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#060c18] border border-slate-700 text-sm text-white focus:outline-none focus:border-amber-400"
+                  />
+                </div>
+              </div>
+
+              {passcodeError && (
+                <div className="flex items-center gap-2 p-3 rounded-xl bg-rose-500/10 border border-rose-500/35 text-xs text-rose-200">
+                  <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+                  <span>{passcodeError}</span>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={isUpdatingPasscode}
+                className="w-full py-2.5 px-4 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-slate-950 font-extrabold text-sm transition-colors cursor-pointer"
+              >
+                {isUpdatingPasscode ? 'Salvestan uut koodi...' : 'Salvesta uus ligipääsukood'}
+              </button>
+            </form>
           )}
         </div>
       </div>

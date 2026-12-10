@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from 'react'
 import { ConfirmModal } from './components/ConfirmModal'
 import { DataModal } from './components/DataModal'
 import { Navbar } from './components/Navbar'
+import { PasscodeGate } from './components/PasscodeGate'
 import { PlayerModal } from './components/PlayerModal'
 import { ToastContainer, type ToastMessage } from './components/Toast'
 import { useBeerpongData } from './hooks/useBeerpongData'
@@ -20,10 +21,33 @@ interface ConfirmState {
 }
 
 export default function App() {
+  const [toasts, setToasts] = useState<ToastMessage[]>([])
+
+  const notify = useCallback((type: ToastMessage['type'], text: string) => {
+    const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
+    setToasts((prev) => [...prev, { id, type, text }])
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id))
+    }, 4200)
+  }, [])
+
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id))
+  }, [])
+
   const {
     data,
     leaderboard,
     sortedMeetings,
+    isUnlocked,
+    isCheckingStored,
+    isAuthSubmitting,
+    authError,
+    syncStatus,
+    unlockWithPasscode,
+    lockApp,
+    refreshFromCloud,
+    updatePasscode,
     addPlayer,
     renamePlayer,
     deletePlayer,
@@ -38,27 +62,29 @@ export default function App() {
     importFromExcelPreview,
     restoreData,
     clearAllData,
-  } = useBeerpongData()
+  } = useBeerpongData({
+    onRemoteUpdate: () => {
+      notify('info', 'Punktitabel uuenes teise kasutaja muudatustega.')
+    },
+    onSyncError: (msg) => {
+      notify('error', msg)
+    },
+    onConflict: () => {
+      notify(
+        'info',
+        'Keegi teine muutis andmeid samal ajal. Laadisin uusimad andmed – tee palun viimane muudatus uuesti.',
+      )
+    },
+  })
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('leaderboard')
   const [selectedMeetingId, setSelectedMeetingId] = useState<string | null>(null)
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null)
   const [isDataModalOpen, setIsDataModalOpen] = useState(false)
-  const [dataModalSection, setDataModalSection] = useState<'import' | 'export' | 'backup'>('import')
+  const [dataModalSection, setDataModalSection] = useState<
+    'import' | 'export' | 'backup' | 'security'
+  >('import')
   const [confirmState, setConfirmState] = useState<ConfirmState | null>(null)
-  const [toasts, setToasts] = useState<ToastMessage[]>([])
-
-  const notify = useCallback((type: ToastMessage['type'], text: string) => {
-    const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
-    setToasts((prev) => [...prev, { id, type, text }])
-    setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id))
-    }, 4200)
-  }, [])
-
-  const dismissToast = useCallback((id: string) => {
-    setToasts((prev) => prev.filter((t) => t.id !== id))
-  }, [])
 
   const selectedPlayer = useMemo(
     () => (selectedPlayerId ? data.players.find((p) => p.id === selectedPlayerId) ?? null : null),
@@ -150,7 +176,7 @@ export default function App() {
   const handleRequestClearAll = useCallback(() => {
     setConfirmState({
       title: 'Tühjenda kõik andmed?',
-      message: `Kas oled kindel, et soovid kustutada kõik ${data.players.length} mängijat ja ${data.meetings.length} üldkoosolekut? Seda tegevust ei saa ilma varukoopiata tagasi võtta.`,
+      message: `Kas oled kindel, et soovid kustutada kõik ${data.players.length} mängijat ja ${data.meetings.length} üldkoosolekut ühisest andmebaasist? Seda tegevust ei saa ilma varukoopiata tagasi võtta.`,
       confirmLabel: 'Tühjenda kõik andmed',
       variant: 'danger',
       onConfirm: () => {
@@ -335,6 +361,36 @@ export default function App() {
     setSelectedMeetingId(meetingId)
   }
 
+  const handleManualRefresh = async () => {
+    const changed = await refreshFromCloud(false)
+    notify(
+      'info',
+      changed ? 'Laaditi uusimad andmed pilvest.' : 'Andmed on juba kõige uuemad.',
+    )
+  }
+
+  const handleLock = () => {
+    setSelectedMeetingId(null)
+    setSelectedPlayerId(null)
+    setIsDataModalOpen(false)
+    setConfirmState(null)
+    lockApp()
+  }
+
+  // Kui kasutaja pole veel ligipääsukoodiga sisenenud
+  if (!isUnlocked) {
+    return (
+      <PasscodeGate
+        isCheckingStored={isCheckingStored}
+        isSubmitting={isAuthSubmitting}
+        error={authError}
+        onSubmit={async (code, remember) => {
+          await unlockWithPasscode(code, remember)
+        }}
+      />
+    )
+  }
+
   return (
     <div className="min-h-screen flex flex-col">
       <Navbar
@@ -344,6 +400,11 @@ export default function App() {
           setDataModalSection('import')
           setIsDataModalOpen(true)
         }}
+        onRefresh={() => {
+          void handleManualRefresh()
+        }}
+        onLock={handleLock}
+        syncStatus={syncStatus}
         meetingsCount={data.meetings.length}
         playersCount={data.players.length}
       />
@@ -400,7 +461,7 @@ export default function App() {
       <footer className="border-t border-slate-800/70 bg-[#050a14]/80 py-4 px-4 sm:px-6 mt-8">
         <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
           <span>BEERPONGI 2026/2027 – ÜLDKOOSOLEKUTE PUNKTITABEL</span>
-          <span>Andmed salvestatakse automaatselt selles brauseris (localStorage)</span>
+          <span>Ühised andmed sünkroonitakse automaatselt pilveandmebaasi</span>
         </div>
       </footer>
 
@@ -415,7 +476,7 @@ export default function App() {
         onOpenMeeting={handleOpenMeeting}
       />
 
-      {/* Impordi / Ekspordi / Varukoopia aken */}
+      {/* Impordi / Ekspordi / Varukoopia / Ligipääsukoodi aken */}
       <DataModal
         isOpen={isDataModalOpen}
         initialSection={dataModalSection}
@@ -425,6 +486,7 @@ export default function App() {
         onImportExcel={handleImportExcel}
         onRestoreBackup={handleRestoreBackup}
         onRequestClearAll={handleRequestClearAll}
+        onChangePasscode={updatePasscode}
         onNotify={notify}
       />
 
