@@ -4,12 +4,21 @@ import { DataModal } from './components/DataModal'
 import { Navbar } from './components/Navbar'
 import { PasscodeGate } from './components/PasscodeGate'
 import { PlayerModal } from './components/PlayerModal'
+import { SeasonModal } from './components/SeasonModal'
 import { ToastContainer, type ToastMessage } from './components/Toast'
 import { useBeerpongData } from './hooks/useBeerpongData'
 import { LeaderboardPage } from './pages/LeaderboardPage'
 import { MeetingsPage } from './pages/MeetingsPage'
 import { PlayersPage } from './pages/PlayersPage'
-import type { ActiveTab, AppData, ExcelImportPreview, Meeting, Placement, Player } from './types'
+import type {
+  ActiveTab,
+  AppData,
+  ExcelImportPreview,
+  Meeting,
+  Placement,
+  Player,
+  SeasonSummary,
+} from './types'
 import { formatEstonianDate } from './utils/scoring'
 
 interface ConfirmState {
@@ -36,6 +45,9 @@ export default function App() {
   }, [])
 
   const {
+    activeSeason,
+    seasons,
+    isSwitchingSeason,
     data,
     leaderboard,
     sortedMeetings,
@@ -47,6 +59,10 @@ export default function App() {
     unlockWithPasscode,
     lockApp,
     refreshFromCloud,
+    switchSeason,
+    createSeason,
+    renameSeason,
+    deleteSeason,
     updatePasscode,
     addPlayer,
     renamePlayer,
@@ -80,6 +96,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('leaderboard')
   const [selectedMeetingId, setSelectedMeetingId] = useState<string | null>(null)
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null)
+  const [isSeasonModalOpen, setIsSeasonModalOpen] = useState(false)
   const [isDataModalOpen, setIsDataModalOpen] = useState(false)
   const [dataModalSection, setDataModalSection] = useState<
     'import' | 'export' | 'backup' | 'security'
@@ -103,6 +120,69 @@ export default function App() {
     (playerId: string) =>
       leaderboard.find((e) => e.playerId === playerId)?.participations ?? 0,
     [leaderboard],
+  )
+
+  // --- Hooaegade / ürituste tegevused ---
+  const handleSwitchSeason = useCallback(
+    async (seasonName: string) => {
+      const res = await switchSeason(seasonName)
+      if (!res.ok) {
+        notify('error', res.error ?? 'Hooaja/ürituse vahetamine ebaõnnestus.')
+        return
+      }
+      setSelectedMeetingId(null)
+      setSelectedPlayerId(null)
+      notify('info', `Aktiivne hooaeg / üritus: ${seasonName}`)
+    },
+    [notify, switchSeason],
+  )
+
+  const handleCreateSeason = useCallback(
+    async (name: string) => {
+      const res = await createSeason(name)
+      if (res.ok && res.data) {
+        setSelectedMeetingId(null)
+        setSelectedPlayerId(null)
+        notify('success', `Loodi uus hooaeg / üritus: „${res.data}“.`)
+      }
+      return res
+    },
+    [createSeason, notify],
+  )
+
+  const handleRenameSeason = useCallback(
+    async (oldSeason: string, newName: string) => {
+      const res = await renameSeason(oldSeason, newName)
+      if (res.ok && res.data) {
+        notify('success', `Hooaeg / üritus nimetati ümber: „${res.data}“.`)
+      }
+      return res
+    },
+    [notify, renameSeason],
+  )
+
+  const handleRequestDeleteSeason = useCallback(
+    (target: SeasonSummary) => {
+      setConfirmState({
+        title: 'Kustuta hooaeg / üritus?',
+        message: `Kas oled kindel, et soovid eemaldada hooaja/ürituse „${target.season}“ (${target.playersCount} mängijat, ${target.meetingsCount} võistlust)?`,
+        confirmLabel: 'Kustuta',
+        variant: 'danger',
+        onConfirm: () => {
+          setConfirmState(null)
+          void deleteSeason(target.season).then((res) => {
+            if (!res.ok) {
+              notify('error', res.error ?? 'Kustutamine ebaõnnestus.')
+              return
+            }
+            setSelectedMeetingId(null)
+            setSelectedPlayerId(null)
+            notify('info', `Hooaeg / üritus „${target.season}“ eemaldati.`)
+          })
+        },
+      })
+    },
+    [deleteSeason, notify],
   )
 
   // --- Kinnitustega kustutamised ---
@@ -160,7 +240,7 @@ export default function App() {
     (meeting: Meeting, player: Player) => {
       setConfirmState({
         title: 'Eemalda tulemus?',
-        message: `Kas oled kindel, et soovid eemaldada mängija „${player.name}“ tulemuse üldkoosolekult „${meeting.name}“? Mängija ise jääb hooaja nimekirja alles.`,
+        message: `Kas oled kindel, et soovid eemaldada mängija „${player.name}“ tulemuse üldkoosolekult „${meeting.name}“? Mängija ise jääb nimekirja alles.`,
         confirmLabel: 'Eemalda tulemus',
         variant: 'danger',
         onConfirm: () => {
@@ -176,18 +256,18 @@ export default function App() {
   const handleRequestClearAll = useCallback(() => {
     setConfirmState({
       title: 'Tühjenda kõik andmed?',
-      message: `Kas oled kindel, et soovid kustutada kõik ${data.players.length} mängijat ja ${data.meetings.length} üldkoosolekut ühisest andmebaasist? Seda tegevust ei saa ilma varukoopiata tagasi võtta.`,
-      confirmLabel: 'Tühjenda kõik andmed',
+      message: `Kas oled kindel, et soovid kustutada kõik ${data.players.length} mängijat ja ${data.meetings.length} üldkoosolekut hooajast/üritusest „${activeSeason}“? Teised hooajad jäävad alles.`,
+      confirmLabel: 'Tühjenda andmed',
       variant: 'danger',
       onConfirm: () => {
         clearAllData()
         setSelectedMeetingId(null)
         setSelectedPlayerId(null)
         setConfirmState(null)
-        notify('info', 'Kõik rakenduse andmed tühjendati.')
+        notify('info', `Hooaja/ürituse „${activeSeason}“ andmed tühjendati.`)
       },
     })
-  }, [clearAllData, data.meetings.length, data.players.length, notify])
+  }, [activeSeason, clearAllData, data.meetings.length, data.players.length, notify])
 
   // --- CRUD ümbrised koos tagasisidega ---
   const handleAddPlayer = useCallback(
@@ -372,6 +452,7 @@ export default function App() {
   const handleLock = () => {
     setSelectedMeetingId(null)
     setSelectedPlayerId(null)
+    setIsSeasonModalOpen(false)
     setIsDataModalOpen(false)
     setConfirmState(null)
     lockApp()
@@ -395,7 +476,11 @@ export default function App() {
     <div className="min-h-screen flex flex-col">
       <Navbar
         activeTab={activeTab}
+        activeSeason={activeSeason}
+        seasonsCount={seasons.length}
+        isSwitchingSeason={isSwitchingSeason}
         onSelectTab={handleSelectTab}
+        onOpenSeasonModal={() => setIsSeasonModalOpen(true)}
         onOpenDataModal={() => {
           setDataModalSection('import')
           setIsDataModalOpen(true)
@@ -412,9 +497,11 @@ export default function App() {
       <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
         {activeTab === 'leaderboard' && (
           <LeaderboardPage
+            season={activeSeason}
             leaderboard={leaderboard}
             meetings={data.meetings}
             onSelectPlayer={setSelectedPlayerId}
+            onOpenSeasonModal={() => setIsSeasonModalOpen(true)}
             onGoToMeetings={() => setActiveTab('meetings')}
             onGoToPlayers={() => setActiveTab('players')}
             onOpenImportModal={() => {
@@ -448,6 +535,7 @@ export default function App() {
 
         {activeTab === 'players' && (
           <PlayersPage
+            season={activeSeason}
             players={data.players}
             leaderboard={leaderboard}
             onAddPlayer={handleAddPlayer}
@@ -460,13 +548,27 @@ export default function App() {
 
       <footer className="border-t border-slate-800/70 bg-[#050a14]/80 py-4 px-4 sm:px-6 mt-8">
         <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
-          <span>BEERPONGI 2026/2027 – ÜLDKOOSOLEKUTE PUNKTITABEL</span>
+          <span>BEERPONGI {activeSeason} – ÜLDKOOSOLEKUTE PUNKTITABEL</span>
           <span>Ühised andmed sünkroonitakse automaatselt pilveandmebaasi</span>
         </div>
       </footer>
 
+      {/* Hooaegade ja ürituste valija / haldus */}
+      <SeasonModal
+        isOpen={isSeasonModalOpen}
+        activeSeason={activeSeason}
+        seasons={seasons}
+        isBusy={isSwitchingSeason}
+        onClose={() => setIsSeasonModalOpen(false)}
+        onSwitchSeason={handleSwitchSeason}
+        onCreateSeason={handleCreateSeason}
+        onRenameSeason={handleRenameSeason}
+        onRequestDeleteSeason={handleRequestDeleteSeason}
+      />
+
       {/* Mängija personaalne statistika */}
       <PlayerModal
+        season={activeSeason}
         player={selectedPlayer}
         stats={selectedPlayerStats}
         meetings={data.meetings}

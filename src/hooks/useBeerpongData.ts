@@ -1,13 +1,26 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { AppData, ExcelImportPreview, Meeting, Placement, Player } from '../types'
+import type {
+  AppData,
+  ExcelImportPreview,
+  Meeting,
+  Placement,
+  Player,
+  SeasonSummary,
+} from '../types'
 import {
+  archiveCloudSeason,
   changeCloudPasscode,
   checkCloudRevision,
   clearStoredPasscode,
   CloudAuthError,
+  createCloudSeason,
   fetchCloudSeasonData,
+  listCloudSeasons,
+  loadStoredActiveSeason,
   loadStoredPasscode,
+  renameCloudSeason,
   saveCloudSeasonData,
+  storeActiveSeason,
   storePasscode,
 } from '../utils/cloud'
 import {
@@ -16,7 +29,7 @@ import {
   normalizePlayerName,
   sortMeetingsByDateDesc,
 } from '../utils/scoring'
-import { createEmptyAppData, generateId, saveAppData } from '../utils/storage'
+import { createEmptyAppData, generateId, saveAppData, SEASON_LABEL } from '../utils/storage'
 
 export interface ActionResult<T = undefined> {
   ok: boolean
@@ -33,16 +46,20 @@ interface UseBeerpongDataOptions {
 }
 
 export function useBeerpongData(options: UseBeerpongDataOptions = {}) {
-  const [data, setData] = useState<AppData>(() => createEmptyAppData())
+  const [activeSeason, setActiveSeason] = useState<string>(() => loadStoredActiveSeason())
+  const [seasons, setSeasons] = useState<SeasonSummary[]>([])
+  const [data, setData] = useState<AppData>(() => createEmptyAppData(loadStoredActiveSeason()))
   const [isUnlocked, setIsUnlocked] = useState(false)
   const [isCheckingStored, setIsCheckingStored] = useState(true)
   const [isAuthSubmitting, setIsAuthSubmitting] = useState(false)
+  const [isSwitchingSeason, setIsSwitchingSeason] = useState(false)
   const [authError, setAuthError] = useState<string | null>(null)
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('synced')
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null)
 
   const passcodeRef = useRef<string | null>(null)
   const rememberRef = useRef<boolean>(true)
+  const activeSeasonRef = useRef<string>(activeSeason)
   const dataRef = useRef<AppData>(data)
   const revisionRef = useRef<number>(1)
   const savingRef = useRef<boolean>(false)
@@ -53,39 +70,79 @@ export function useBeerpongData(options: UseBeerpongDataOptions = {}) {
     optionsRef.current = options
   }, [options])
 
+  useEffect(() => {
+    document.title = `BEERPONGI ${activeSeason} – ÜLDKOOSOLEKUTE PUNKTITABEL`
+  }, [activeSeason])
+
   const lockApp = useCallback((message?: string) => {
     clearStoredPasscode()
     passcodeRef.current = null
     pendingSaveRef.current = null
     savingRef.current = false
     setIsUnlocked(false)
-    setData(createEmptyAppData())
-    dataRef.current = createEmptyAppData()
+    setSeasons([])
+    const empty = createEmptyAppData(activeSeasonRef.current)
+    setData(empty)
+    dataRef.current = empty
     revisionRef.current = 1
     setLastSyncedAt(null)
     setSyncStatus('synced')
     setAuthError(message ?? null)
   }, [])
 
-  const applyCloudSnapshot = useCallback((nextData: AppData, revision: number, updatedAt: string) => {
-    dataRef.current = nextData
-    revisionRef.current = revision
-    setData(nextData)
-    saveAppData(nextData)
-    setLastSyncedAt(updatedAt)
-    setSyncStatus('synced')
+  const syncLocalSeasonSummary = useCallback((nextData: AppData, revision: number, updatedAt: string) => {
+    setSeasons((prev) => {
+      const exists = prev.some((s) => s.season === nextData.season)
+      const updatedItem: SeasonSummary = {
+        season: nextData.season,
+        playersCount: nextData.players.length,
+        meetingsCount: nextData.meetings.length,
+        revision,
+        updatedAt,
+      }
+      if (!exists) return [updatedItem, ...prev]
+      return prev.map((s) => (s.season === nextData.season ? updatedItem : s))
+    })
   }, [])
+
+  const applyCloudSnapshot = useCallback(
+    (seasonName: string, nextData: AppData, revision: number, updatedAt: string) => {
+      const normalizedData: AppData = { ...nextData, season: seasonName }
+      activeSeasonRef.current = seasonName
+      setActiveSeason(seasonName)
+      storeActiveSeason(seasonName)
+      dataRef.current = normalizedData
+      revisionRef.current = revision
+      setData(normalizedData)
+      saveAppData(normalizedData)
+      setLastSyncedAt(updatedAt)
+      setSyncStatus('synced')
+      syncLocalSeasonSummary(normalizedData, revision, updatedAt)
+    },
+    [syncLocalSeasonSummary],
+  )
+
+  const loadSeasonAndList = useCallback(
+    async (passcode: string, targetSeason: string) => {
+      const [seasonsList, snapshot] = await Promise.all([
+        listCloudSeasons(passcode),
+        fetchCloudSeasonData(passcode, targetSeason),
+      ])
+      setSeasons(seasonsList)
+      applyCloudSnapshot(snapshot.season, snapshot.data, snapshot.revision, snapshot.updatedAt)
+    },
+    [applyCloudSnapshot],
+  )
 
   const unlockWithPasscode = useCallback(
     async (passcode: string, remember: boolean): Promise<boolean> => {
       setIsAuthSubmitting(true)
       setAuthError(null)
       try {
-        const snapshot = await fetchCloudSeasonData(passcode)
+        await loadSeasonAndList(passcode, activeSeasonRef.current)
         passcodeRef.current = passcode
         rememberRef.current = remember
         storePasscode(passcode, remember)
-        applyCloudSnapshot(snapshot.data, snapshot.revision, snapshot.updatedAt)
         setIsUnlocked(true)
         return true
       } catch (err) {
@@ -103,7 +160,7 @@ export function useBeerpongData(options: UseBeerpongDataOptions = {}) {
         setIsAuthSubmitting(false)
       }
     },
-    [applyCloudSnapshot],
+    [loadSeasonAndList],
   )
 
   // Automaatne sisenemine meeldejäetud koodiga lehe laadimisel
@@ -115,12 +172,11 @@ export function useBeerpongData(options: UseBeerpongDataOptions = {}) {
       return
     }
 
-    fetchCloudSeasonData(stored.passcode)
-      .then((snapshot) => {
+    loadSeasonAndList(stored.passcode, activeSeasonRef.current)
+      .then(() => {
         if (!active) return
         passcodeRef.current = stored.passcode
         rememberRef.current = stored.remember
-        applyCloudSnapshot(snapshot.data, snapshot.revision, snapshot.updatedAt)
         setIsUnlocked(true)
       })
       .catch((err) => {
@@ -139,7 +195,7 @@ export function useBeerpongData(options: UseBeerpongDataOptions = {}) {
     return () => {
       active = false
     }
-  }, [applyCloudSnapshot])
+  }, [loadSeasonAndList])
 
   const flushCloudSave = useCallback(async () => {
     if (savingRef.current) return
@@ -153,12 +209,22 @@ export function useBeerpongData(options: UseBeerpongDataOptions = {}) {
       while (pendingSaveRef.current) {
         const toSave = pendingSaveRef.current
         pendingSaveRef.current = null
+        const targetSeason = toSave.season || activeSeasonRef.current
 
-        const result = await saveCloudSeasonData(passcode, toSave, revisionRef.current)
+        const result = await saveCloudSeasonData(
+          passcode,
+          toSave,
+          revisionRef.current,
+          targetSeason,
+        )
+
+        if (targetSeason !== activeSeasonRef.current) {
+          break
+        }
 
         if (result.conflict) {
           pendingSaveRef.current = null
-          applyCloudSnapshot(result.data, result.revision, result.updatedAt)
+          applyCloudSnapshot(targetSeason, result.data, result.revision, result.updatedAt)
           optionsRef.current.onConflict?.()
           break
         }
@@ -166,6 +232,7 @@ export function useBeerpongData(options: UseBeerpongDataOptions = {}) {
         revisionRef.current = result.revision
         setLastSyncedAt(result.updatedAt)
         setSyncStatus('synced')
+        syncLocalSeasonSummary(toSave, result.revision, result.updatedAt)
       }
     } catch (err) {
       if (err instanceof CloudAuthError) {
@@ -181,11 +248,12 @@ export function useBeerpongData(options: UseBeerpongDataOptions = {}) {
     } finally {
       savingRef.current = false
     }
-  }, [applyCloudSnapshot, lockApp])
+  }, [applyCloudSnapshot, lockApp, syncLocalSeasonSummary])
 
   const commitData = useCallback(
     (updater: (prev: AppData) => AppData) => {
-      const next = updater(dataRef.current)
+      const nextRaw = updater(dataRef.current)
+      const next: AppData = { ...nextRaw, season: activeSeasonRef.current }
       dataRef.current = next
       setData(next)
       saveAppData(next)
@@ -205,16 +273,25 @@ export function useBeerpongData(options: UseBeerpongDataOptions = {}) {
       }
 
       try {
+        const currentSeason = activeSeasonRef.current
         if (silentIfUnchanged) {
-          const check = await checkCloudRevision(passcode)
-          if (check.revision === revisionRef.current) {
+          const [check, list] = await Promise.all([
+            checkCloudRevision(passcode, currentSeason),
+            listCloudSeasons(passcode),
+          ])
+          setSeasons(list)
+          if (check.revision === revisionRef.current && check.revision > 0) {
             return false
           }
+        } else {
+          const list = await listCloudSeasons(passcode)
+          setSeasons(list)
         }
 
-        const snapshot = await fetchCloudSeasonData(passcode)
-        const changed = snapshot.revision !== revisionRef.current
-        applyCloudSnapshot(snapshot.data, snapshot.revision, snapshot.updatedAt)
+        const snapshot = await fetchCloudSeasonData(passcode, currentSeason)
+        const changed =
+          snapshot.revision !== revisionRef.current || snapshot.season !== currentSeason
+        applyCloudSnapshot(snapshot.season, snapshot.data, snapshot.revision, snapshot.updatedAt)
         if (changed && silentIfUnchanged) {
           optionsRef.current.onRemoteUpdate?.()
         }
@@ -232,6 +309,148 @@ export function useBeerpongData(options: UseBeerpongDataOptions = {}) {
       }
     },
     [applyCloudSnapshot, lockApp],
+  )
+
+  const switchSeason = useCallback(
+    async (targetSeason: string): Promise<ActionResult> => {
+      const passcode = passcodeRef.current
+      if (!passcode) return { ok: false, error: 'Sessioon puudub.' }
+      if (targetSeason === activeSeasonRef.current) return { ok: true }
+
+      setIsSwitchingSeason(true)
+      setSyncStatus('refreshing')
+      try {
+        // Oota ära pooleliolev salvestus, kui käib
+        if (pendingSaveRef.current) {
+          await flushCloudSave()
+        }
+        const [list, snapshot] = await Promise.all([
+          listCloudSeasons(passcode),
+          fetchCloudSeasonData(passcode, targetSeason),
+        ])
+        setSeasons(list)
+        applyCloudSnapshot(snapshot.season, snapshot.data, snapshot.revision, snapshot.updatedAt)
+        return { ok: true }
+      } catch (err) {
+        if (err instanceof CloudAuthError) {
+          lockApp('Ligipääsukood on vahepeal muutunud. Sisesta uus kood.')
+          return { ok: false, error: err.message }
+        }
+        setSyncStatus('error')
+        return {
+          ok: false,
+          error:
+            err instanceof Error ? err.message : 'Hooaja/ürituse vahetamine ebaõnnestus.',
+        }
+      } finally {
+        setIsSwitchingSeason(false)
+      }
+    },
+    [applyCloudSnapshot, flushCloudSave, lockApp],
+  )
+
+  const createSeason = useCallback(
+    async (rawName: string): Promise<ActionResult<string>> => {
+      const passcode = passcodeRef.current
+      if (!passcode) return { ok: false, error: 'Sessioon puudub.' }
+      const name = rawName.trim()
+      if (!name) return { ok: false, error: 'Sisesta uue hooaja või ürituse nimi.' }
+
+      setIsSwitchingSeason(true)
+      try {
+        if (pendingSaveRef.current) {
+          await flushCloudSave()
+        }
+        const created = await createCloudSeason(passcode, name)
+        const list = await listCloudSeasons(passcode)
+        setSeasons(list)
+        applyCloudSnapshot(created.season, created.data, created.revision, created.updatedAt)
+        return { ok: true, data: created.season }
+      } catch (err) {
+        if (err instanceof CloudAuthError) {
+          lockApp('Ligipääsukood on vahepeal muutunud. Sisesta uus kood.')
+          return { ok: false, error: err.message }
+        }
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : 'Uue hooaja/ürituse loomine ebaõnnestus.',
+        }
+      } finally {
+        setIsSwitchingSeason(false)
+      }
+    },
+    [applyCloudSnapshot, flushCloudSave, lockApp],
+  )
+
+  const renameSeason = useCallback(
+    async (oldSeason: string, rawNewName: string): Promise<ActionResult<string>> => {
+      const passcode = passcodeRef.current
+      if (!passcode) return { ok: false, error: 'Sessioon puudub.' }
+      const newName = rawNewName.trim()
+      if (!newName) return { ok: false, error: 'Hooaja või ürituse nimi ei tohi olla tühi.' }
+
+      try {
+        if (pendingSaveRef.current) {
+          await flushCloudSave()
+        }
+        const renamed = await renameCloudSeason(passcode, oldSeason, newName)
+        const list = await listCloudSeasons(passcode)
+        setSeasons(list)
+        if (activeSeasonRef.current === oldSeason) {
+          applyCloudSnapshot(renamed.season, renamed.data, renamed.revision, renamed.updatedAt)
+        }
+        return { ok: true, data: renamed.season }
+      } catch (err) {
+        if (err instanceof CloudAuthError) {
+          lockApp('Ligipääsukood on vahepeal muutunud. Sisesta uus kood.')
+          return { ok: false, error: err.message }
+        }
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : 'Ümbernimetamine ebaõnnestus.',
+        }
+      }
+    },
+    [applyCloudSnapshot, flushCloudSave, lockApp],
+  )
+
+  const deleteSeason = useCallback(
+    async (seasonName: string): Promise<ActionResult> => {
+      const passcode = passcodeRef.current
+      if (!passcode) return { ok: false, error: 'Sessioon puudub.' }
+
+      setIsSwitchingSeason(true)
+      try {
+        if (pendingSaveRef.current && activeSeasonRef.current !== seasonName) {
+          await flushCloudSave()
+        } else if (activeSeasonRef.current === seasonName) {
+          pendingSaveRef.current = null
+        }
+
+        await archiveCloudSeason(passcode, seasonName)
+        const list = await listCloudSeasons(passcode)
+        setSeasons(list)
+
+        if (activeSeasonRef.current === seasonName) {
+          const fallbackSeason = list[0]?.season ?? SEASON_LABEL
+          const snapshot = await fetchCloudSeasonData(passcode, fallbackSeason)
+          applyCloudSnapshot(snapshot.season, snapshot.data, snapshot.revision, snapshot.updatedAt)
+        }
+        return { ok: true }
+      } catch (err) {
+        if (err instanceof CloudAuthError) {
+          lockApp('Ligipääsukood on vahepeal muutunud. Sisesta uus kood.')
+          return { ok: false, error: err.message }
+        }
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : 'Hooaja/ürituse kustutamine ebaõnnestus.',
+        }
+      } finally {
+        setIsSwitchingSeason(false)
+      }
+    },
+    [applyCloudSnapshot, flushCloudSave, lockApp],
   )
 
   // Automaatne taustasünkroonimine (iga 8 sekundi järel ja akna fookusesse naastes)
@@ -706,16 +925,19 @@ export function useBeerpongData(options: UseBeerpongDataOptions = {}) {
 
   const restoreData = useCallback(
     (nextData: AppData): void => {
-      commitData(() => nextData)
+      commitData(() => ({ ...nextData, season: activeSeasonRef.current }))
     },
     [commitData],
   )
 
   const clearAllData = useCallback((): void => {
-    commitData(() => createEmptyAppData())
+    commitData(() => createEmptyAppData(activeSeasonRef.current))
   }, [commitData])
 
   return {
+    activeSeason,
+    seasons,
+    isSwitchingSeason,
     data,
     leaderboard,
     sortedMeetings,
@@ -728,6 +950,10 @@ export function useBeerpongData(options: UseBeerpongDataOptions = {}) {
     unlockWithPasscode,
     lockApp,
     refreshFromCloud,
+    switchSeason,
+    createSeason,
+    renameSeason,
+    deleteSeason,
     updatePasscode,
     addPlayer,
     renamePlayer,

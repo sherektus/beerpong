@@ -17,9 +17,11 @@ import type { LeaderboardEntry, Meeting } from '../types'
 import { downloadLeaderboardCsv, downloadLeaderboardExcel } from '../utils/excel'
 
 interface LeaderboardPageProps {
+  season: string
   leaderboard: LeaderboardEntry[]
   meetings: Meeting[]
   onSelectPlayer: (playerId: string) => void
+  onOpenSeasonModal: () => void
   onGoToMeetings: () => void
   onGoToPlayers: () => void
   onOpenImportModal: () => void
@@ -27,9 +29,11 @@ interface LeaderboardPageProps {
 }
 
 export function LeaderboardPage({
+  season,
   leaderboard,
   meetings,
   onSelectPlayer,
+  onOpenSeasonModal,
   onGoToMeetings,
   onGoToPlayers,
   onOpenImportModal,
@@ -81,10 +85,15 @@ export function LeaderboardPage({
 
         <div className="relative flex flex-col lg:flex-row lg:items-center justify-between gap-5">
           <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/12 border border-amber-400/30 text-amber-300 text-xs font-bold tracking-wider uppercase">
+            <button
+              type="button"
+              onClick={onOpenSeasonModal}
+              className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/12 hover:bg-amber-400/20 border border-amber-400/30 text-amber-300 text-xs font-bold tracking-wider uppercase transition-colors cursor-pointer"
+              title="Vaheta hooaega või üritust"
+            >
               <Sparkles className="w-3.5 h-3.5" />
-              <span>Hooaeg 2026/2027</span>
-            </div>
+              <span>Hooaeg / üritus: {season}</span>
+            </button>
             <h1 className="font-[var(--font-display)] text-2xl sm:text-3xl md:text-4xl font-black tracking-tight text-white">
               Üldedetabel
             </h1>
@@ -274,7 +283,7 @@ export function LeaderboardPage({
             <button
               type="button"
               onClick={() => {
-                downloadLeaderboardExcel(leaderboard)
+                downloadLeaderboardExcel(leaderboard, season)
                 onNotify('success', 'Üldedetabel eksporditi Exceli (.xlsx) failina.')
               }}
               disabled={leaderboard.length === 0}
@@ -286,7 +295,7 @@ export function LeaderboardPage({
             <button
               type="button"
               onClick={() => {
-                downloadLeaderboardCsv(leaderboard)
+                downloadLeaderboardCsv(leaderboard, season)
                 onNotify('success', 'Üldedetabel eksporditi CSV failina.')
               }}
               disabled={leaderboard.length === 0}

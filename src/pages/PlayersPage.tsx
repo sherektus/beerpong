@@ -13,6 +13,7 @@ import { RankBadge } from '../components/PlacementBadge'
 import type { LeaderboardEntry, Player } from '../types'
 
 interface PlayersPageProps {
+  season: string
   players: Player[]
   leaderboard: LeaderboardEntry[]
   onAddPlayer: (name: string) => { ok: boolean; error?: string }
@@ -22,6 +23,7 @@ interface PlayersPageProps {
 }
 
 export function PlayersPage({
+  season,
   players,
   leaderboard,
   onAddPlayer,
@@ -82,7 +84,7 @@ export function PlayersPage({
               Mängijad
             </h1>
             <p className="text-sm text-slate-300 mt-1">
-              Kõik hooaja 2026/2027 mängijad ({players.length}). Uus mängija ilmub kohe ka
+              Kõik hooaja/ürituse „{season}“ mängijad ({players.length}). Uus mängija ilmub kohe ka
               üldedetabelisse.
             </p>
           </div>

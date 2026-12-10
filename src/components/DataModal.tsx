@@ -147,7 +147,12 @@ export function DataModal({
   const handleDownloadBackup = () => {
     const json = serializeBackupJson(data)
     const blob = new Blob([json], { type: 'application/json;charset=utf-8;' })
-    triggerFileDownload(blob, `beerpong-2026-2027-varukoopia-${getTodayIsoDate()}.json`)
+    const seasonSlug =
+      data.season
+        .toLocaleLowerCase('et')
+        .replace(/[^a-z0-9õäöüšž]+/gi, '-')
+        .replace(/^-+|-+$/g, '') || 'hooaeg'
+    triggerFileDownload(blob, `beerpong-${seasonSlug}-varukoopia-${getTodayIsoDate()}.json`)
     onNotify('success', 'Andmete varukoopia (.json) laaditi alla.')
   }
 
@@ -225,7 +230,7 @@ export function DataModal({
               Andmete import, eksport ja varukoopia
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
-              Hooaeg 2026/2027 • {data.meetings.length} üldkoosolekut • {data.players.length} mängijat
+              {data.season} • {data.meetings.length} üldkoosolekut • {data.players.length} mängijat
             </p>
           </div>
           <button
@@ -539,14 +544,15 @@ export function DataModal({
                       Üldedetabel Exceli failina (.xlsx)
                     </h3>
                     <p className="text-xs text-slate-400 mt-0.5">
-                      Hooaja 2026/2027 edetabel koos kohtade, punktide, osalemiste ja poodiumitega.
+                      Hooaja/ürituse „{data.season}“ edetabel koos kohtade, punktide, osalemiste ja
+                      poodiumitega.
                     </p>
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => {
-                    downloadLeaderboardExcel(leaderboard)
+                    downloadLeaderboardExcel(leaderboard, data.season)
                     onNotify('success', 'Üldedetabel eksporditi Exceli (.xlsx) failina.')
                   }}
                   className="px-4 py-2.5 rounded-xl bg-[#16284d] hover:bg-[#1e3564] text-amber-200 border border-amber-400/30 font-semibold text-sm shrink-0 transition-colors cursor-pointer"
@@ -572,7 +578,7 @@ export function DataModal({
                 <button
                   type="button"
                   onClick={() => {
-                    downloadLeaderboardCsv(leaderboard)
+                    downloadLeaderboardCsv(leaderboard, data.season)
                     onNotify('success', 'Üldedetabel eksporditi CSV failina.')
                   }}
                   className="px-4 py-2.5 rounded-xl bg-[#16284d] hover:bg-[#1e3564] text-sky-200 border border-sky-400/30 font-semibold text-sm shrink-0 transition-colors cursor-pointer"

@@ -1,4 +1,4 @@
-import type { AppData } from '../types'
+import type { AppData, SeasonSummary } from '../types'
 import { SEASON_LABEL, validateAndSanitizeAppData } from './storage'
 
 const SUPABASE_URL =
@@ -9,6 +9,7 @@ const SUPABASE_PUBLISHABLE_KEY =
 
 const PASSCODE_SESSION_KEY = 'beerpong_2026_2027_passcode_session'
 const PASSCODE_LOCAL_KEY = 'beerpong_2026_2027_passcode_remembered'
+const ACTIVE_SEASON_KEY = 'beerpong_active_season_v1'
 
 export class CloudAuthError extends Error {
   constructor(message = 'Vale ligipääsukood.') {
@@ -18,6 +19,7 @@ export class CloudAuthError extends Error {
 }
 
 export interface CloudSeasonSnapshot {
+  season: string
   data: AppData
   revision: number
   updatedAt: string
@@ -57,24 +59,118 @@ async function callRpc<T>(fnName: string, payload: Record<string, unknown>): Pro
     if (errorMessage.includes('PASSCODE_TOO_SHORT')) {
       throw new Error('Uus ligipääsukood peab olema vähemalt 4 märki pikk.')
     }
+    if (errorMessage.includes('SEASON_ALREADY_EXISTS') || errorCode === '23505') {
+      throw new Error('Sellise nimega hooaeg või üritus on juba olemas.')
+    }
+    if (errorMessage.includes('INVALID_SEASON_NAME')) {
+      throw new Error('Sisesta korrektne hooaja või ürituse nimi (1–80 märki).')
+    }
+    if (errorMessage.includes('CANNOT_DELETE_LAST_SEASON')) {
+      throw new Error('Viimast allesjäänud hooaega/üritust ei saa kustutada.')
+    }
+    if (errorMessage.includes('SEASON_NOT_FOUND')) {
+      throw new Error('Valitud hooaega või üritust ei leitud.')
+    }
     throw new Error(errorMessage)
   }
 
   return (await response.json()) as T
 }
 
-export async function fetchCloudSeasonData(passcode: string): Promise<CloudSeasonSnapshot> {
+export async function listCloudSeasons(passcode: string): Promise<SeasonSummary[]> {
+  const raw = await callRpc<
+    Array<{
+      season: string
+      players_count: number
+      meetings_count: number
+      revision: number
+      updated_at: string
+    }>
+  >('bp_list_seasons', {
+    p_passcode: passcode,
+  })
+
+  return (raw ?? []).map((item) => ({
+    season: item.season,
+    playersCount: Number(item.players_count) || 0,
+    meetingsCount: Number(item.meetings_count) || 0,
+    revision: Number(item.revision) || 1,
+    updatedAt: item.updated_at || new Date().toISOString(),
+  }))
+}
+
+export async function createCloudSeason(
+  passcode: string,
+  seasonName: string,
+): Promise<CloudSeasonSnapshot> {
   const raw = await callRpc<{
+    season: string
+    data: unknown
+    revision: number
+    updated_at: string
+  }>('bp_create_season', {
+    p_passcode: passcode,
+    p_season: seasonName,
+  })
+
+  return {
+    season: raw.season,
+    data: validateAndSanitizeAppData(raw.data),
+    revision: Number(raw.revision) || 1,
+    updatedAt: raw.updated_at || new Date().toISOString(),
+  }
+}
+
+export async function renameCloudSeason(
+  passcode: string,
+  oldSeason: string,
+  newSeason: string,
+): Promise<CloudSeasonSnapshot> {
+  const raw = await callRpc<{
+    season: string
+    data: unknown
+    revision: number
+    updated_at: string
+  }>('bp_rename_season', {
+    p_passcode: passcode,
+    p_old_season: oldSeason,
+    p_new_season: newSeason,
+  })
+
+  return {
+    season: raw.season,
+    data: validateAndSanitizeAppData(raw.data),
+    revision: Number(raw.revision) || 1,
+    updatedAt: raw.updated_at || new Date().toISOString(),
+  }
+}
+
+export async function archiveCloudSeason(passcode: string, seasonName: string): Promise<void> {
+  await callRpc<{ ok: boolean }>('bp_archive_season', {
+    p_passcode: passcode,
+    p_season: seasonName,
+  })
+}
+
+export async function fetchCloudSeasonData(
+  passcode: string,
+  season: string = SEASON_LABEL,
+): Promise<CloudSeasonSnapshot> {
+  const raw = await callRpc<{
+    season?: string
     data: unknown
     revision: number
     updated_at: string
   }>('bp_get_season_data', {
     p_passcode: passcode,
-    p_season: SEASON_LABEL,
+    p_season: season,
   })
 
+  const sanitized = validateAndSanitizeAppData(raw.data)
+  const resolvedSeason = raw.season || sanitized.season || season
   return {
-    data: validateAndSanitizeAppData(raw.data),
+    season: resolvedSeason,
+    data: { ...sanitized, season: resolvedSeason },
     revision: Number(raw.revision) || 1,
     updatedAt: raw.updated_at || new Date().toISOString(),
   }
@@ -82,13 +178,14 @@ export async function fetchCloudSeasonData(passcode: string): Promise<CloudSeaso
 
 export async function checkCloudRevision(
   passcode: string,
+  season: string = SEASON_LABEL,
 ): Promise<{ revision: number; updatedAt: string | null }> {
   const raw = await callRpc<{
     revision: number
     updated_at: string | null
   }>('bp_check_revision', {
     p_passcode: passcode,
-    p_season: SEASON_LABEL,
+    p_season: season,
   })
 
   return {
@@ -101,7 +198,9 @@ export async function saveCloudSeasonData(
   passcode: string,
   data: AppData,
   expectedRevision: number | null,
+  season: string = data.season || SEASON_LABEL,
 ): Promise<CloudSaveResult> {
+  const payloadData: AppData = { ...data, season }
   const raw = await callRpc<{
     conflict: boolean
     data: unknown
@@ -109,14 +208,15 @@ export async function saveCloudSeasonData(
     updated_at: string
   }>('bp_save_season_data', {
     p_passcode: passcode,
-    p_data: data,
+    p_data: payloadData,
     p_expected_revision: expectedRevision,
-    p_season: SEASON_LABEL,
+    p_season: season,
   })
 
+  const sanitized = validateAndSanitizeAppData(raw.data)
   return {
     conflict: Boolean(raw.conflict),
-    data: validateAndSanitizeAppData(raw.data),
+    data: { ...sanitized, season },
     revision: Number(raw.revision) || 1,
     updatedAt: raw.updated_at || new Date().toISOString(),
   }
@@ -130,6 +230,24 @@ export async function changeCloudPasscode(
     p_current_passcode: currentPasscode,
     p_new_passcode: newPasscode,
   })
+}
+
+export function loadStoredActiveSeason(): string {
+  try {
+    const saved = window.localStorage.getItem(ACTIVE_SEASON_KEY)
+    if (saved && saved.trim()) return saved.trim()
+  } catch {
+    // ignore storage errors
+  }
+  return SEASON_LABEL
+}
+
+export function storeActiveSeason(season: string): void {
+  try {
+    window.localStorage.setItem(ACTIVE_SEASON_KEY, season)
+  } catch {
+    // ignore storage errors
+  }
 }
 
 export function loadStoredPasscode(): { passcode: string; remember: boolean } | null {

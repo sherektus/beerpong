@@ -16,6 +16,7 @@ import { formatEstonianDate, getPlayerMeetingHistory } from '../utils/scoring'
 import { PlacementBadge, RankBadge } from './PlacementBadge'
 
 interface PlayerModalProps {
+  season: string
   player: Player | null
   stats: LeaderboardEntry | null
   meetings: Meeting[]
@@ -26,6 +27,7 @@ interface PlayerModalProps {
 }
 
 export function PlayerModal({
+  season,
   player,
   stats,
   meetings,
@@ -145,7 +147,7 @@ export function PlayerModal({
                     </button>
                   </div>
                   <p className="text-xs sm:text-sm text-slate-400 mt-0.5">
-                    Hooaeg 2026/2027 •{' '}
+                    {season} •{' '}
                     {stats.totalPoints > 0
                       ? `Üldedetabeli ${stats.rank}. koht`
                       : 'Veel punktideta'}

@@ -1,5 +1,6 @@
 import {
   CalendarDays,
+  ChevronDown,
   Cloud,
   CloudOff,
   Database,
@@ -14,7 +15,11 @@ import type { ActiveTab } from '../types'
 
 interface NavbarProps {
   activeTab: ActiveTab
+  activeSeason: string
+  seasonsCount: number
+  isSwitchingSeason: boolean
   onSelectTab: (tab: ActiveTab) => void
+  onOpenSeasonModal: () => void
   onOpenDataModal: () => void
   onRefresh: () => void
   onLock: () => void
@@ -25,7 +30,11 @@ interface NavbarProps {
 
 export function Navbar({
   activeTab,
+  activeSeason,
+  seasonsCount,
+  isSwitchingSeason,
   onSelectTab,
+  onOpenSeasonModal,
   onOpenDataModal,
   onRefresh,
   onLock,
@@ -44,37 +53,56 @@ export function Navbar({
     { id: 'players', label: 'Mängijad', icon: Users, badge: playersCount },
   ]
 
-  const isBusy = syncStatus === 'saving' || syncStatus === 'refreshing'
+  const isBusy = syncStatus === 'saving' || syncStatus === 'refreshing' || isSwitchingSeason
 
   return (
     <header className="sticky top-0 z-40 border-b border-amber-400/15 bg-[#070e1d]/90 backdrop-blur-xl">
       <div className="max-w-6xl mx-auto px-4 sm:px-6">
-        <div className="flex items-center justify-between gap-3 h-16 sm:h-20">
-          {/* Logo & pealkiri */}
-          <button
-            type="button"
-            onClick={() => onSelectTab('leaderboard')}
-            className="flex items-center gap-3 text-left group cursor-pointer shrink-0"
-          >
-            <div className="flex items-center justify-center w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-gradient-to-br from-amber-300 via-amber-400 to-yellow-600 text-slate-950 shadow-[0_0_24px_rgba(245,197,66,0.28)] group-hover:scale-105 transition-transform shrink-0">
+        <div className="flex items-center justify-between gap-2 sm:gap-3 h-16 sm:h-20">
+          {/* Logo + hooaja/ürituse valija */}
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => onSelectTab('leaderboard')}
+              className="flex items-center justify-center w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-gradient-to-br from-amber-300 via-amber-400 to-yellow-600 text-slate-950 shadow-[0_0_24px_rgba(245,197,66,0.28)] hover:scale-105 transition-transform shrink-0 cursor-pointer"
+              aria-label="Avalehele"
+            >
               <Trophy className="w-5 h-5 sm:w-6 sm:h-6 stroke-[2.2]" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="font-[var(--font-display)] font-extrabold tracking-tight text-sm sm:text-base md:text-lg text-white whitespace-nowrap">
-                  BEERPONGI{' '}
-                  <span className="text-amber-400">2026/2027</span>
-                </span>
+            </button>
+
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                <button
+                  type="button"
+                  onClick={() => onSelectTab('leaderboard')}
+                  className="font-[var(--font-display)] font-extrabold tracking-tight text-sm sm:text-base md:text-lg text-white whitespace-nowrap cursor-pointer"
+                >
+                  BEERPONGI
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenSeasonModal}
+                  title="Vaheta hooaega või üritust"
+                  className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-lg bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/40 text-amber-300 font-extrabold text-xs sm:text-sm max-w-[140px] sm:max-w-[200px] transition-colors cursor-pointer"
+                >
+                  <span className="truncate">{activeSeason}</span>
+                  {seasonsCount > 1 && (
+                    <span className="hidden sm:inline-flex items-center justify-center px-1 rounded bg-amber-400/20 text-[10px] font-bold text-amber-200 tabular-nums">
+                      {seasonsCount}
+                    </span>
+                  )}
+                  <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+                </button>
               </div>
               <p className="text-[10px] sm:text-[11px] font-semibold tracking-[0.08em] text-slate-400 uppercase whitespace-nowrap">
                 Üldkoosolekute punktitabel
               </p>
             </div>
-          </button>
+          </div>
 
           {/* Desktop navigeerimine */}
           <nav
-            className="hidden lg:flex items-center gap-1 p-1 rounded-2xl bg-[#0b152b] border border-slate-700/50"
+            className="hidden lg:flex items-center gap-1 p-1 rounded-2xl bg-[#0b152b] border border-slate-700/50 shrink-0"
             aria-label="Põhimenüü"
           >
             {navItems.map((item) => {
@@ -118,8 +146,8 @@ export function Navbar({
               title={
                 syncStatus === 'saving'
                   ? 'Salvestan pilve...'
-                  : syncStatus === 'refreshing'
-                    ? 'Värskendan andmeid...'
+                  : syncStatus === 'refreshing' || isSwitchingSeason
+                    ? 'Laen andmeid...'
                     : syncStatus === 'error'
                       ? 'Sünkroonimise viga – vajuta uuesti proovimiseks'
                       : 'Pilves sünkroonitud – vajuta värskendamiseks'

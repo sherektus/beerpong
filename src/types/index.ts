@@ -26,6 +26,14 @@ export interface AppData {
   meetings: Meeting[]
 }
 
+export interface SeasonSummary {
+  season: string
+  playersCount: number
+  meetingsCount: number
+  revision: number
+  updatedAt: string
+}
+
 export interface LeaderboardEntry {
   rank: number
   playerId: string

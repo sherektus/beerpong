@@ -62,11 +62,20 @@ export function generateLeaderboardCsv(entries: LeaderboardEntry[]): string {
   return '\uFEFF' + lines.join('\r\n')
 }
 
-export function downloadLeaderboardCsv(entries: LeaderboardEntry[]): void {
+function slugifySeason(season: string): string {
+  return (
+    season
+      .toLocaleLowerCase('et')
+      .replace(/[^a-z0-9õäöüšž]+/gi, '-')
+      .replace(/^-+|-+$/g, '') || 'hooaeg'
+  )
+}
+
+export function downloadLeaderboardCsv(entries: LeaderboardEntry[], season = '2026/2027'): void {
   const csv = generateLeaderboardCsv(entries)
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
   const dateStr = getTodayIsoDate()
-  triggerFileDownload(blob, `beerpong-2026-2027-uldedetabel-${dateStr}.csv`)
+  triggerFileDownload(blob, `beerpong-${slugifySeason(season)}-uldedetabel-${dateStr}.csv`)
 }
 
 // --- Excel (.xlsx) eksport: ainult üldedetabel ---
@@ -106,13 +115,16 @@ export function buildLeaderboardWorkbook(entries: LeaderboardEntry[]): XLSX.Work
   return wb
 }
 
-export function downloadLeaderboardExcel(entries: LeaderboardEntry[]): void {
+export function downloadLeaderboardExcel(entries: LeaderboardEntry[], season = '2026/2027'): void {
   const wb = buildLeaderboardWorkbook(entries)
   const buffer = XLSX.write(wb, { bookType: 'xlsx', type: 'array' })
   const blob = new Blob([buffer], {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   })
-  triggerFileDownload(blob, `beerpong-2026-2027-uldedetabel-${getTodayIsoDate()}.xlsx`)
+  triggerFileDownload(
+    blob,
+    `beerpong-${slugifySeason(season)}-uldedetabel-${getTodayIsoDate()}.xlsx`,
+  )
 }
 
 // --- Excel (.xlsx) eksport: kõik tulemused + edetabel + maatriks + koosolekud ---
@@ -226,7 +238,10 @@ export function downloadAllResultsExcel(data: AppData): void {
   const blob = new Blob([buffer], {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   })
-  triggerFileDownload(blob, `beerpong-2026-2027-koik-tulemused-${getTodayIsoDate()}.xlsx`)
+  triggerFileDownload(
+    blob,
+    `beerpong-${slugifySeason(data.season)}-koik-tulemused-${getTodayIsoDate()}.xlsx`,
+  )
 }
 
 // --- Exceli impordimall (.xlsx) kasutajale abiks ---

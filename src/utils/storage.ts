@@ -7,10 +7,10 @@ export const SEASON_LABEL = '2026/2027'
 
 const VALID_PLACEMENTS: Placement[] = ['first', 'second', 'third', 'participated']
 
-export function createEmptyAppData(): AppData {
+export function createEmptyAppData(season: string = SEASON_LABEL): AppData {
   return {
     version: CURRENT_SCHEMA_VERSION,
-    season: SEASON_LABEL,
+    season,
     players: [],
     meetings: [],
   }
