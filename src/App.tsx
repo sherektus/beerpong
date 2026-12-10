@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import { ConfirmModal } from './components/ConfirmModal'
 import { DataModal } from './components/DataModal'
+import { GuideModal } from './components/GuideModal'
 import { Navbar } from './components/Navbar'
 import { PasscodeGate } from './components/PasscodeGate'
 import { PlayerModal } from './components/PlayerModal'
@@ -97,6 +98,7 @@ export default function App() {
   const [selectedMeetingId, setSelectedMeetingId] = useState<string | null>(null)
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null)
   const [isSeasonModalOpen, setIsSeasonModalOpen] = useState(false)
+  const [isGuideModalOpen, setIsGuideModalOpen] = useState(false)
   const [isDataModalOpen, setIsDataModalOpen] = useState(false)
   const [dataModalSection, setDataModalSection] = useState<
     'import' | 'export' | 'backup' | 'security'
@@ -453,6 +455,7 @@ export default function App() {
     setSelectedMeetingId(null)
     setSelectedPlayerId(null)
     setIsSeasonModalOpen(false)
+    setIsGuideModalOpen(false)
     setIsDataModalOpen(false)
     setConfirmState(null)
     lockApp()
@@ -481,6 +484,7 @@ export default function App() {
         isSwitchingSeason={isSwitchingSeason}
         onSelectTab={handleSelectTab}
         onOpenSeasonModal={() => setIsSeasonModalOpen(true)}
+        onOpenGuideModal={() => setIsGuideModalOpen(true)}
         onOpenDataModal={() => {
           setDataModalSection('import')
           setIsDataModalOpen(true)
@@ -552,6 +556,13 @@ export default function App() {
           <span>Ühised andmed sünkroonitakse automaatselt pilveandmebaasi</span>
         </div>
       </footer>
+
+      {/* Kasutusjuhend */}
+      <GuideModal
+        isOpen={isGuideModalOpen}
+        activeSeason={activeSeason}
+        onClose={() => setIsGuideModalOpen(false)}
+      />
 
       {/* Hooaegade ja ürituste valija / haldus */}
       <SeasonModal
