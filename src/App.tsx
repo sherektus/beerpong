@@ -21,7 +21,11 @@ import type {
   ScoringConfig,
   SeasonSummary,
 } from './types'
-import { formatEstonianDate, formatHeaderGameTitle } from './utils/scoring'
+import {
+  formatEstonianDate,
+  formatFullSyncTime,
+  formatHeaderGameTitle,
+} from './utils/scoring'
 
 interface ConfirmState {
   title: string
@@ -58,6 +62,7 @@ export default function App() {
     isAuthSubmitting,
     authError,
     syncStatus,
+    lastSyncedAt,
     unlockWithPasscode,
     lockApp,
     refreshFromCloud,
@@ -520,11 +525,54 @@ export default function App() {
         }}
         onLock={handleLock}
         syncStatus={syncStatus}
+        lastSyncedAt={lastSyncedAt}
         meetingsCount={data.meetings.length}
         playersCount={data.players.length}
       />
 
-      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
+      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-5 sm:py-7">
+        {/* Alati nähtav salvestamise ja uuendamise staatus */}
+        <div className="flex items-center justify-end mb-4">
+          <button
+            type="button"
+            onClick={() => {
+              void handleManualRefresh()
+            }}
+            disabled={syncStatus === 'saving' || syncStatus === 'refreshing' || isSwitchingSeason}
+            title="Vajuta andmete värskendamiseks pilvest"
+            className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium border transition-colors cursor-pointer disabled:opacity-80 tabular-nums ${
+              syncStatus === 'error'
+                ? 'bg-rose-500/12 border-rose-500/35 text-rose-200'
+                : syncStatus === 'saving' || syncStatus === 'refreshing' || isSwitchingSeason
+                  ? 'bg-amber-400/10 border-amber-400/30 text-amber-200'
+                  : 'bg-[#0b152a]/90 hover:bg-[#101e3b] border-emerald-500/25 text-emerald-300/95'
+            }`}
+          >
+            <span
+              className={`w-2 h-2 rounded-full shrink-0 ${
+                syncStatus === 'error'
+                  ? 'bg-rose-400'
+                  : syncStatus === 'saving' || syncStatus === 'refreshing' || isSwitchingSeason
+                    ? 'bg-amber-400 animate-pulse'
+                    : 'bg-emerald-400'
+              }`}
+            />
+            {syncStatus === 'saving' ? (
+              <span>Salvestan muudatusi pilve...</span>
+            ) : syncStatus === 'refreshing' || isSwitchingSeason ? (
+              <span>Uuendan andmeid pilvest...</span>
+            ) : syncStatus === 'error' ? (
+              <span>Salvestamine ebaõnnestus – vajuta uuesti proovimiseks</span>
+            ) : (
+              <span>
+                {lastSyncedAt
+                  ? `Andmed uuendatud ja salvestatud: ${formatFullSyncTime(lastSyncedAt)}`
+                  : 'Andmed on pilves salvestatud'}
+              </span>
+            )}
+          </button>
+        </div>
+
         {activeTab === 'leaderboard' && (
           <LeaderboardPage
             season={activeSeason}
@@ -581,11 +629,36 @@ export default function App() {
       </main>
 
       <footer className="border-t border-slate-800/70 bg-[#050a14]/80 py-4 px-4 sm:px-6 mt-8">
-        <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
-          <span>
+        <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-400">
+          <span className="text-slate-500">
             {formatHeaderGameTitle(data.gameName)} {activeSeason} – ÜLDKOOSOLEKUTE PUNKTITABEL
           </span>
-          <span>Ühised andmed sünkroonitakse automaatselt pilveandmebaasi</span>
+          <span className="inline-flex items-center gap-2 tabular-nums">
+            <span
+              className={`w-2 h-2 rounded-full shrink-0 ${
+                syncStatus === 'error'
+                  ? 'bg-rose-400'
+                  : syncStatus === 'saving' || syncStatus === 'refreshing' || isSwitchingSeason
+                    ? 'bg-amber-400 animate-pulse'
+                    : 'bg-emerald-400'
+              }`}
+            />
+            {syncStatus === 'saving' ? (
+              <span className="text-amber-300 font-medium">Salvestan muudatusi pilve...</span>
+            ) : syncStatus === 'refreshing' || isSwitchingSeason ? (
+              <span className="text-amber-300 font-medium">Uuendan andmeid pilvest...</span>
+            ) : syncStatus === 'error' ? (
+              <span className="text-rose-300 font-medium">
+                Salvestamine ebaõnnestus – kontrolli ühendust
+              </span>
+            ) : (
+              <span className="text-emerald-300/90 font-medium">
+                {lastSyncedAt
+                  ? `Andmed uuendatud ja salvestatud: ${formatFullSyncTime(lastSyncedAt)}`
+                  : 'Andmed on pilves sünkroonitud'}
+              </span>
+            )}
+          </span>
         </div>
       </footer>
 

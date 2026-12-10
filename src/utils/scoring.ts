@@ -351,3 +351,38 @@ export function getTodayIsoDate(): string {
   const d = String(now.getDate()).padStart(2, '0')
   return `${y}-${m}-${d}`
 }
+
+export function formatCompactSyncTime(isoTimestamp: string | null): string | null {
+  if (!isoTimestamp) return null
+  const date = new Date(isoTimestamp)
+  if (Number.isNaN(date.getTime())) return null
+
+  const now = new Date()
+  const hh = String(date.getHours()).padStart(2, '0')
+  const mm = String(date.getMinutes()).padStart(2, '0')
+  const sameDay =
+    date.getFullYear() === now.getFullYear() &&
+    date.getMonth() === now.getMonth() &&
+    date.getDate() === now.getDate()
+
+  if (sameDay) {
+    return `${hh}:${mm}`
+  }
+  const dd = String(date.getDate()).padStart(2, '0')
+  const mo = String(date.getMonth() + 1).padStart(2, '0')
+  return `${dd}.${mo} ${hh}:${mm}`
+}
+
+export function formatFullSyncTime(isoTimestamp: string | null): string | null {
+  if (!isoTimestamp) return null
+  const date = new Date(isoTimestamp)
+  if (Number.isNaN(date.getTime())) return null
+
+  const dd = String(date.getDate()).padStart(2, '0')
+  const mo = String(date.getMonth() + 1).padStart(2, '0')
+  const yyyy = date.getFullYear()
+  const hh = String(date.getHours()).padStart(2, '0')
+  const mm = String(date.getMinutes()).padStart(2, '0')
+  const ss = String(date.getSeconds()).padStart(2, '0')
+  return `${dd}.${mo}.${yyyy} kell ${hh}:${mm}:${ss}`
+}

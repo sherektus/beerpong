@@ -14,7 +14,11 @@ import {
 import type { SyncStatus } from '../hooks/useBeerpongData'
 import type { ActiveTab } from '../types'
 
-import { formatHeaderGameTitle } from '../utils/scoring'
+import {
+  formatCompactSyncTime,
+  formatFullSyncTime,
+  formatHeaderGameTitle,
+} from '../utils/scoring'
 
 interface NavbarProps {
   activeTab: ActiveTab
@@ -29,6 +33,7 @@ interface NavbarProps {
   onRefresh: () => void
   onLock: () => void
   syncStatus: SyncStatus
+  lastSyncedAt: string | null
   meetingsCount: number
   playersCount: number
 }
@@ -46,6 +51,7 @@ export function Navbar({
   onRefresh,
   onLock,
   syncStatus,
+  lastSyncedAt,
   meetingsCount,
   playersCount,
 }: NavbarProps) {
@@ -61,6 +67,30 @@ export function Navbar({
   ]
 
   const isBusy = syncStatus === 'saving' || syncStatus === 'refreshing' || isSwitchingSeason
+  const compactTime = formatCompactSyncTime(lastSyncedAt)
+  const fullTime = formatFullSyncTime(lastSyncedAt)
+
+  const syncLabel =
+    syncStatus === 'saving'
+      ? 'Salvestan...'
+      : syncStatus === 'refreshing' || isSwitchingSeason
+        ? 'Uuendan...'
+        : syncStatus === 'error'
+          ? 'Salvestamise viga'
+          : compactTime
+            ? `Salvestatud ${compactTime}`
+            : 'Salvestatud'
+
+  const syncTooltip =
+    syncStatus === 'saving'
+      ? 'Salvestan muudatusi pilve...'
+      : syncStatus === 'refreshing' || isSwitchingSeason
+        ? 'Laen uusimaid andmeid pilvest...'
+        : syncStatus === 'error'
+          ? 'Sünkroonimise viga – vajuta uuesti proovimiseks'
+          : fullTime
+            ? `Viimati salvestatud / uuendatud: ${fullTime} (vajuta värskendamiseks)`
+            : 'Pilves sünkroonitud – vajuta värskendamiseks'
 
   return (
     <header className="sticky top-0 z-40 border-b border-amber-400/15 bg-[#070e1d]/90 backdrop-blur-xl">
@@ -150,15 +180,7 @@ export function Navbar({
               type="button"
               onClick={onRefresh}
               disabled={isBusy}
-              title={
-                syncStatus === 'saving'
-                  ? 'Salvestan pilve...'
-                  : syncStatus === 'refreshing' || isSwitchingSeason
-                    ? 'Laen andmeid...'
-                    : syncStatus === 'error'
-                      ? 'Sünkroonimise viga – vajuta uuesti proovimiseks'
-                      : 'Pilves sünkroonitud – vajuta värskendamiseks'
-              }
+              title={syncTooltip}
               className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer disabled:opacity-70 ${
                 syncStatus === 'error'
                   ? 'bg-rose-500/15 border-rose-500/40 text-rose-300'
@@ -168,13 +190,16 @@ export function Navbar({
               }`}
             >
               {isBusy ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
               ) : syncStatus === 'error' ? (
-                <CloudOff className="w-3.5 h-3.5" />
+                <CloudOff className="w-3.5 h-3.5 shrink-0" />
               ) : (
-                <Cloud className="w-3.5 h-3.5" />
+                <Cloud className="w-3.5 h-3.5 shrink-0" />
               )}
-              <RefreshCw className="w-3 h-3 opacity-70 hidden sm:block" />
+              <span className="hidden xl:inline whitespace-nowrap tabular-nums">
+                {syncLabel}
+              </span>
+              <RefreshCw className="w-3 h-3 opacity-70 hidden sm:block shrink-0" />
             </button>
 
             <button
