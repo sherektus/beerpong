@@ -1,3 +1,4 @@
+import { Loader2, Trophy } from 'lucide-react'
 import { useCallback, useMemo, useState } from 'react'
 import { ConfirmModal } from './components/ConfirmModal'
 import { DataModal } from './components/DataModal'
@@ -54,17 +55,19 @@ export default function App() {
     activeSeason,
     seasons,
     isSwitchingSeason,
+    isInitialLoading,
+    initialLoadError,
     data,
     leaderboard,
     sortedMeetings,
-    isUnlocked,
-    isCheckingStored,
+    canEdit,
     isAuthSubmitting,
     authError,
     syncStatus,
     lastSyncedAt,
-    unlockWithPasscode,
-    lockApp,
+    unlockEditMode,
+    lockEditMode,
+    clearAuthError,
     refreshFromCloud,
     switchSeason,
     createSeason,
@@ -108,6 +111,7 @@ export default function App() {
   const [seasonModalTab, setSeasonModalTab] = useState<'list' | 'settings' | 'create'>('list')
   const [isGuideModalOpen, setIsGuideModalOpen] = useState(false)
   const [isDataModalOpen, setIsDataModalOpen] = useState(false)
+  const [isEditLoginOpen, setIsEditLoginOpen] = useState(false)
   const [dataModalSection, setDataModalSection] = useState<
     'import' | 'export' | 'backup' | 'security'
   >('import')
@@ -481,27 +485,34 @@ export default function App() {
     )
   }
 
+  const openEditLogin = useCallback(() => {
+    clearAuthError()
+    setIsEditLoginOpen(true)
+  }, [clearAuthError])
+
   const handleLock = () => {
-    setSelectedMeetingId(null)
-    setSelectedPlayerId(null)
     setIsSeasonModalOpen(false)
     setIsGuideModalOpen(false)
     setIsDataModalOpen(false)
     setConfirmState(null)
-    lockApp()
+    lockEditMode()
+    notify('info', 'Muutmisrežiim lukustati (vaatamisrežiim).')
   }
 
-  // Kui kasutaja pole veel ligipääsukoodiga sisenenud
-  if (!isUnlocked) {
+  // Alglaadimine pilveandmebaasist
+  if (isInitialLoading) {
     return (
-      <PasscodeGate
-        isCheckingStored={isCheckingStored}
-        isSubmitting={isAuthSubmitting}
-        error={authError}
-        onSubmit={async (code, remember) => {
-          await unlockWithPasscode(code, remember)
-        }}
-      />
+      <div className="min-h-screen flex items-center justify-center p-4">
+        <div className="flex flex-col items-center gap-4 text-center">
+          <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-300 via-amber-400 to-yellow-600 text-slate-950 flex items-center justify-center shadow-[0_0_28px_rgba(245,197,66,0.3)]">
+            <Trophy className="w-7 h-7 stroke-[2.2]" />
+          </div>
+          <div className="flex items-center gap-2 text-slate-300 text-sm font-semibold">
+            <Loader2 className="w-4 h-4 text-amber-400 animate-spin" />
+            <span>Laen punktitabelit...</span>
+          </div>
+        </div>
+      </div>
     )
   }
 
@@ -513,13 +524,15 @@ export default function App() {
         activeGameName={data.gameName}
         seasonsCount={seasons.length}
         isSwitchingSeason={isSwitchingSeason}
+        canEdit={canEdit}
         onSelectTab={handleSelectTab}
         onOpenSeasonModal={() => openSeasonModal('list')}
         onOpenGuideModal={() => setIsGuideModalOpen(true)}
         onOpenDataModal={() => {
-          setDataModalSection('import')
+          setDataModalSection(canEdit ? 'import' : 'export')
           setIsDataModalOpen(true)
         }}
+        onOpenEditLogin={openEditLogin}
         onRefresh={() => {
           void handleManualRefresh()
         }}
@@ -531,8 +544,24 @@ export default function App() {
       />
 
       <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-5 sm:py-7">
-        {/* Alati nähtav salvestamise ja uuendamise staatus */}
-        <div className="flex items-center justify-end mb-4">
+        {/* Režiimi ja salvestamise/uuendamise staatus */}
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+          {canEdit ? (
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-400/12 border border-amber-400/35 text-amber-200">
+              <span className="w-2 h-2 rounded-full bg-amber-400" />
+              <span>Muutmisrežiim aktiivne</span>
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={openEditLogin}
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-[#0b152a]/90 hover:bg-[#101e3b] border border-slate-700/80 hover:border-amber-400/40 text-slate-300 hover:text-amber-200 transition-colors cursor-pointer"
+            >
+              <span className="w-2 h-2 rounded-full bg-sky-400" />
+              <span>Vaatamisrežiim • Muutmiseks sisene koodiga</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => {
@@ -541,7 +570,7 @@ export default function App() {
             disabled={syncStatus === 'saving' || syncStatus === 'refreshing' || isSwitchingSeason}
             title="Vajuta andmete värskendamiseks pilvest"
             className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium border transition-colors cursor-pointer disabled:opacity-80 tabular-nums ${
-              syncStatus === 'error'
+              syncStatus === 'error' || initialLoadError
                 ? 'bg-rose-500/12 border-rose-500/35 text-rose-200'
                 : syncStatus === 'saving' || syncStatus === 'refreshing' || isSwitchingSeason
                   ? 'bg-amber-400/10 border-amber-400/30 text-amber-200'
@@ -550,7 +579,7 @@ export default function App() {
           >
             <span
               className={`w-2 h-2 rounded-full shrink-0 ${
-                syncStatus === 'error'
+                syncStatus === 'error' || initialLoadError
                   ? 'bg-rose-400'
                   : syncStatus === 'saving' || syncStatus === 'refreshing' || isSwitchingSeason
                     ? 'bg-amber-400 animate-pulse'
@@ -561,8 +590,8 @@ export default function App() {
               <span>Salvestan muudatusi pilve...</span>
             ) : syncStatus === 'refreshing' || isSwitchingSeason ? (
               <span>Uuendan andmeid pilvest...</span>
-            ) : syncStatus === 'error' ? (
-              <span>Salvestamine ebaõnnestus – vajuta uuesti proovimiseks</span>
+            ) : syncStatus === 'error' || initialLoadError ? (
+              <span>Ühenduse viga – vajuta uuesti proovimiseks</span>
             ) : (
               <span>
                 {lastSyncedAt
@@ -578,10 +607,12 @@ export default function App() {
             season={activeSeason}
             gameName={data.gameName}
             scoring={data.scoring}
+            canEdit={canEdit}
             leaderboard={leaderboard}
             meetings={data.meetings}
             onSelectPlayer={setSelectedPlayerId}
             onOpenSeasonModal={openSeasonModal}
+            onOpenEditLogin={openEditLogin}
             onGoToMeetings={() => setActiveTab('meetings')}
             onGoToPlayers={() => setActiveTab('players')}
             onOpenImportModal={() => {
@@ -596,10 +627,12 @@ export default function App() {
           <MeetingsPage
             seasonGameName={data.gameName}
             seasonScoring={data.scoring}
+            canEdit={canEdit}
             meetings={sortedMeetings}
             players={data.players}
             selectedMeetingId={selectedMeetingId}
             onSelectMeeting={setSelectedMeetingId}
+            onOpenEditLogin={openEditLogin}
             onAddMeeting={handleAddMeeting}
             onUpdateMeeting={handleUpdateMeeting}
             onRequestDeleteMeeting={handleRequestDeleteMeeting}
@@ -618,8 +651,10 @@ export default function App() {
         {activeTab === 'players' && (
           <PlayersPage
             season={activeSeason}
+            canEdit={canEdit}
             players={data.players}
             leaderboard={leaderboard}
+            onOpenEditLogin={openEditLogin}
             onAddPlayer={handleAddPlayer}
             onRenamePlayer={handleRenamePlayer}
             onRequestDeletePlayer={handleRequestDeletePlayer}
@@ -671,6 +706,24 @@ export default function App() {
         onClose={() => setIsGuideModalOpen(false)}
       />
 
+      {/* Muutmisrežiimi koodi aken */}
+      <PasscodeGate
+        isOpen={isEditLoginOpen}
+        isSubmitting={isAuthSubmitting}
+        error={authError}
+        onSubmit={async (code, remember) => {
+          const ok = await unlockEditMode(code, remember)
+          if (ok) {
+            notify('success', 'Muutmisrežiim avatud!')
+          }
+          return ok
+        }}
+        onClose={() => {
+          clearAuthError()
+          setIsEditLoginOpen(false)
+        }}
+      />
+
       {/* Hooaegade ja ürituste valija / haldus */}
       <SeasonModal
         isOpen={isSeasonModalOpen}
@@ -678,9 +731,11 @@ export default function App() {
         activeSeason={activeSeason}
         activeGameName={data.gameName}
         activeScoring={data.scoring}
+        canEdit={canEdit}
         seasons={seasons}
         isBusy={isSwitchingSeason}
         onClose={() => setIsSeasonModalOpen(false)}
+        onOpenEditLogin={openEditLogin}
         onSwitchSeason={handleSwitchSeason}
         onCreateSeason={handleCreateSeason}
         onRenameSeason={handleRenameSeason}
@@ -692,6 +747,7 @@ export default function App() {
       <PlayerModal
         season={activeSeason}
         seasonScoring={data.scoring}
+        canEdit={canEdit}
         player={selectedPlayer}
         stats={selectedPlayerStats}
         meetings={data.meetings}
@@ -705,9 +761,11 @@ export default function App() {
       <DataModal
         isOpen={isDataModalOpen}
         initialSection={dataModalSection}
+        canEdit={canEdit}
         data={data}
         leaderboard={leaderboard}
         onClose={() => setIsDataModalOpen(false)}
+        onOpenEditLogin={openEditLogin}
         onImportExcel={handleImportExcel}
         onRestoreBackup={handleRestoreBackup}
         onRequestClearAll={handleRequestClearAll}

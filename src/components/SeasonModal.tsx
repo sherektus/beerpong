@@ -5,6 +5,7 @@ import {
   Edit3,
   FolderKanban,
   Gamepad2,
+  KeyRound,
   Loader2,
   Plus,
   SlidersHorizontal,
@@ -29,9 +30,11 @@ interface SeasonModalProps {
   activeSeason: string
   activeGameName: string
   activeScoring: ScoringConfig
+  canEdit: boolean
   seasons: SeasonSummary[]
   isBusy: boolean
   onClose: () => void
+  onOpenEditLogin: () => void
   onSwitchSeason: (season: string) => Promise<void>
   onCreateSeason: (
     name: string,
@@ -55,9 +58,11 @@ export function SeasonModal({
   activeSeason,
   activeGameName,
   activeScoring,
+  canEdit,
   seasons,
   isBusy,
   onClose,
+  onOpenEditLogin,
   onSwitchSeason,
   onCreateSeason,
   onRenameSeason,
@@ -220,44 +225,46 @@ export function SeasonModal({
         </div>
 
         {/* Vahelehed */}
-        <div className="grid grid-cols-3 gap-1 p-2 bg-[#081021] border-b border-slate-800/80">
-          <button
-            type="button"
-            onClick={() => setTab('list')}
-            className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-              tab === 'list'
-                ? 'bg-amber-400 text-slate-950 shadow'
-                : 'text-slate-300 hover:bg-slate-800/60'
-            }`}
-          >
-            <FolderKanban className="w-3.5 h-3.5 shrink-0" />
-            <span>Kõik tabelid ({seasons.length})</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('settings')}
-            className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-              tab === 'settings'
-                ? 'bg-amber-400 text-slate-950 shadow'
-                : 'text-slate-300 hover:bg-slate-800/60'
-            }`}
-          >
-            <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
-            <span>Mäng ja punktid</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('create')}
-            className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-              tab === 'create'
-                ? 'bg-amber-400 text-slate-950 shadow'
-                : 'text-slate-300 hover:bg-slate-800/60'
-            }`}
-          >
-            <Plus className="w-3.5 h-3.5 shrink-0" />
-            <span>Loo uus</span>
-          </button>
-        </div>
+        {canEdit && (
+          <div className="grid grid-cols-3 gap-1 p-2 bg-[#081021] border-b border-slate-800/80">
+            <button
+              type="button"
+              onClick={() => setTab('list')}
+              className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                tab === 'list'
+                  ? 'bg-amber-400 text-slate-950 shadow'
+                  : 'text-slate-300 hover:bg-slate-800/60'
+              }`}
+            >
+              <FolderKanban className="w-3.5 h-3.5 shrink-0" />
+              <span>Kõik tabelid ({seasons.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('settings')}
+              className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                tab === 'settings'
+                  ? 'bg-amber-400 text-slate-950 shadow'
+                  : 'text-slate-300 hover:bg-slate-800/60'
+              }`}
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+              <span>Mäng ja punktid</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('create')}
+              className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                tab === 'create'
+                  ? 'bg-amber-400 text-slate-950 shadow'
+                  : 'text-slate-300 hover:bg-slate-800/60'
+              }`}
+            >
+              <Plus className="w-3.5 h-3.5 shrink-0" />
+              <span>Loo uus</span>
+            </button>
+          </div>
+        )}
 
         {/* Sisu */}
         <div className="p-5 overflow-y-auto space-y-4">
@@ -363,55 +370,71 @@ export function SeasonModal({
                           </div>
                         </button>
 
-                        <div className="flex items-center gap-1 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingSeason(item.season)
-                              setEditDraft(item.season)
-                              setEditError(null)
-                            }}
-                            className="p-2 rounded-lg text-slate-400 hover:text-sky-300 hover:bg-slate-800/80 transition-colors cursor-pointer"
-                            title="Muuda nime"
-                          >
-                            <Edit3 className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
-                            disabled={seasons.length <= 1}
-                            onClick={() => {
-                              onClose()
-                              onRequestDeleteSeason(item)
-                            }}
-                            className="p-2 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
-                            title={
-                              seasons.length <= 1
-                                ? 'Viimast hooaega/üritust ei saa kustutada'
-                                : 'Kustuta hooaeg / üritus'
-                            }
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
+                        {canEdit && (
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingSeason(item.season)
+                                setEditDraft(item.season)
+                                setEditError(null)
+                              }}
+                              className="p-2 rounded-lg text-slate-400 hover:text-sky-300 hover:bg-slate-800/80 transition-colors cursor-pointer"
+                              title="Muuda nime"
+                            >
+                              <Edit3 className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={seasons.length <= 1}
+                              onClick={() => {
+                                onClose()
+                                onRequestDeleteSeason(item)
+                              }}
+                              className="p-2 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                              title={
+                                seasons.length <= 1
+                                  ? 'Viimast hooaega/üritust ei saa kustutada'
+                                  : 'Kustuta hooaeg / üritus'
+                              }
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
                 )
               })}
 
-              <button
-                type="button"
-                onClick={() => setTab('create')}
-                className="w-full py-2.5 px-4 rounded-xl border border-dashed border-amber-400/40 hover:border-amber-400/75 bg-[#081021] hover:bg-[#0d1933] text-amber-300 font-bold text-sm inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Loo uus hooaeg, üritus või muu mäng</span>
-              </button>
+              {canEdit ? (
+                <button
+                  type="button"
+                  onClick={() => setTab('create')}
+                  className="w-full py-2.5 px-4 rounded-xl border border-dashed border-amber-400/40 hover:border-amber-400/75 bg-[#081021] hover:bg-[#0d1933] text-amber-300 font-bold text-sm inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Loo uus hooaeg, üritus või muu mäng</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose()
+                    onOpenEditLogin()
+                  }}
+                  className="w-full py-2.5 px-4 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/35 text-amber-200 font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                >
+                  <KeyRound className="w-4 h-4" />
+                  <span>Uue tabeli loomiseks või mängu muutmiseks sisene koodiga</span>
+                </button>
+              )}
             </div>
           )}
 
           {/* 2) Aktiivse hooaja/ürituse mäng ja punktisüsteem */}
-          {tab === 'settings' && (
+          {canEdit && tab === 'settings' && (
             <form onSubmit={handleSaveSettings} className="space-y-4">
               <div className="p-3.5 rounded-xl bg-[#0e1a33] border border-slate-700/50 text-xs text-slate-300 space-y-1">
                 <p className="font-bold text-white flex items-center gap-1.5 text-sm">
@@ -468,7 +491,7 @@ export function SeasonModal({
           )}
 
           {/* 3) Uue hooaja / ürituse / mängu loomine */}
-          {tab === 'create' && (
+          {canEdit && tab === 'create' && (
             <form onSubmit={handleCreate} className="space-y-4">
               <div>
                 <label

@@ -2,6 +2,7 @@ import {
   BarChart3,
   Check,
   Edit3,
+  KeyRound,
   Search,
   Trash2,
   UserPlus,
@@ -14,8 +15,10 @@ import type { LeaderboardEntry, Player } from '../types'
 
 interface PlayersPageProps {
   season: string
+  canEdit: boolean
   players: Player[]
   leaderboard: LeaderboardEntry[]
+  onOpenEditLogin: () => void
   onAddPlayer: (name: string) => { ok: boolean; error?: string }
   onRenamePlayer: (playerId: string, newName: string) => { ok: boolean; error?: string }
   onRequestDeletePlayer: (player: Player, participations: number) => void
@@ -24,8 +27,10 @@ interface PlayersPageProps {
 
 export function PlayersPage({
   season,
+  canEdit,
   players,
   leaderboard,
+  onOpenEditLogin,
   onAddPlayer,
   onRenamePlayer,
   onRequestDeletePlayer,
@@ -89,30 +94,41 @@ export function PlayersPage({
             </p>
           </div>
 
-          <form
-            onSubmit={handleAddSubmit}
-            className="w-full lg:w-auto flex flex-col sm:flex-row gap-2.5"
-          >
-            <div className="flex-1 sm:w-72">
-              <input
-                type="text"
-                value={newPlayerName}
-                onChange={(e) => {
-                  setNewPlayerName(e.target.value)
-                  if (addError) setAddError(null)
-                }}
-                placeholder="Sisesta uue mängija nimi..."
-                className="w-full px-4 py-2.5 rounded-xl bg-[#060c18] border border-slate-700/80 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
-              />
-            </div>
-            <button
-              type="submit"
-              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 font-bold text-sm shadow-lg shadow-amber-500/20 transition-all shrink-0 cursor-pointer"
+          {canEdit ? (
+            <form
+              onSubmit={handleAddSubmit}
+              className="w-full lg:w-auto flex flex-col sm:flex-row gap-2.5"
             >
-              <UserPlus className="w-4 h-4" />
-              <span>Lisa mängija</span>
+              <div className="flex-1 sm:w-72">
+                <input
+                  type="text"
+                  value={newPlayerName}
+                  onChange={(e) => {
+                    setNewPlayerName(e.target.value)
+                    if (addError) setAddError(null)
+                  }}
+                  placeholder="Sisesta uue mängija nimi..."
+                  className="w-full px-4 py-2.5 rounded-xl bg-[#060c18] border border-slate-700/80 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
+                />
+              </div>
+              <button
+                type="submit"
+                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 font-bold text-sm shadow-lg shadow-amber-500/20 transition-all shrink-0 cursor-pointer"
+              >
+                <UserPlus className="w-4 h-4" />
+                <span>Lisa mängija</span>
+              </button>
+            </form>
+          ) : (
+            <button
+              type="button"
+              onClick={onOpenEditLogin}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 text-amber-300 border border-amber-400/35 font-bold text-sm transition-colors self-start lg:self-auto cursor-pointer"
+            >
+              <KeyRound className="w-4 h-4" />
+              <span>Muutmiseks sisene koodiga</span>
             </button>
-          </form>
+          )}
         </div>
         {addError && (
           <p className="mt-2.5 text-xs font-semibold text-rose-400 lg:text-right">{addError}</p>
@@ -271,25 +287,29 @@ export function PlayersPage({
                           >
                             <BarChart3 className="w-4 h-4" />
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => startEditing(entry)}
-                            className="p-2 rounded-lg text-slate-300 hover:text-sky-300 hover:bg-slate-800/80 transition-colors cursor-pointer"
-                            title="Muuda mängija nime"
-                          >
-                            <Edit3 className="w-4 h-4" />
-                          </button>
-                          {player && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                onRequestDeletePlayer(player, entry.participations)
-                              }
-                              className="p-2 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
-                              title="Kustuta mängija"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
+                          {canEdit && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => startEditing(entry)}
+                                className="p-2 rounded-lg text-slate-300 hover:text-sky-300 hover:bg-slate-800/80 transition-colors cursor-pointer"
+                                title="Muuda mängija nime"
+                              >
+                                <Edit3 className="w-4 h-4" />
+                              </button>
+                              {player && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onRequestDeletePlayer(player, entry.participations)
+                                  }
+                                  className="p-2 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                                  title="Kustuta mängija"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              )}
+                            </>
                           )}
                         </div>
                       </td>

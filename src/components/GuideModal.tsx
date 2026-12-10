@@ -227,9 +227,12 @@ export function GuideModal({
             <p className="text-xs leading-relaxed text-slate-300/90 flex items-start gap-1.5">
               <KeyRound className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
               <span>
-                Ligipääsukoodi saab vajadusel muuta menüüst{' '}
-                <strong className="text-amber-200">Andmed → Ligipääsukood</strong> ning lehe saab
-                igal ajal lukustada ülariba parempoolsest <strong>luku-ikoonist</strong>.
+                <strong className="text-white">Vaatamine on avalik:</strong> edetabelit, tulemusi ja
+                statistikat saab vaadata ilma koodita. Tulemuste lisamiseks ja muutmiseks vajuta
+                ülaribal <strong className="text-amber-200">Muuda</strong> ning sisesta
+                ligipääsukood. Muutmisrežiimis saad koodi muuta menüüst{' '}
+                <strong className="text-amber-200">Andmed → Ligipääsukood</strong> ning vajadusel
+                muutmisrežiimi uuesti lukustada nupust <strong>Lukusta</strong>.
               </span>
             </p>
           </section>

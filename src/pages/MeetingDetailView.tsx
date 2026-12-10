@@ -4,6 +4,7 @@ import {
   Check,
   Edit3,
   Gamepad2,
+  KeyRound,
   ListPlus,
   Plus,
   SlidersHorizontal,
@@ -37,8 +38,10 @@ interface MeetingDetailViewProps {
   meeting: Meeting
   seasonGameName: string
   seasonScoring: ScoringConfig
+  canEdit: boolean
   players: Player[]
   onBack: () => void
+  onOpenEditLogin: () => void
   onUpdateMeeting: (
     meetingId: string,
     name: string,
@@ -69,8 +72,10 @@ export function MeetingDetailView({
   meeting,
   seasonGameName,
   seasonScoring,
+  canEdit,
   players,
   onBack,
+  onOpenEditLogin,
   onUpdateMeeting,
   onRequestDeleteMeeting,
   onAddResult,
@@ -449,36 +454,50 @@ export function MeetingDetailView({
             </div>
 
             <div className="flex items-center gap-2 self-start sm:self-center">
-              <button
-                type="button"
-                onClick={() => {
-                  setEditMeetingName(meeting.name)
-                  setEditMeetingDate(meeting.date)
-                  setEditUseCustomGame(hasCustomSettings)
-                  setEditGameName(effectiveGameName)
-                  setEditScoringDraft(scoringToDraft(effectiveScoring))
-                  setEditFieldErrors({})
-                  setIsEditingMeeting(true)
-                }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#132242] hover:bg-[#1a2f59] text-slate-200 border border-slate-700 text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
-              >
-                <Edit3 className="w-4 h-4" />
-                <span>Muuda</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onRequestDeleteMeeting(meeting)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
-              >
-                <Trash2 className="w-4 h-4" />
-                <span>Kustuta</span>
-              </button>
+              {canEdit ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditMeetingName(meeting.name)
+                      setEditMeetingDate(meeting.date)
+                      setEditUseCustomGame(hasCustomSettings)
+                      setEditGameName(effectiveGameName)
+                      setEditScoringDraft(scoringToDraft(effectiveScoring))
+                      setEditFieldErrors({})
+                      setIsEditingMeeting(true)
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#132242] hover:bg-[#1a2f59] text-slate-200 border border-slate-700 text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+                  >
+                    <Edit3 className="w-4 h-4" />
+                    <span>Muuda</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onRequestDeleteMeeting(meeting)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                    <span>Kustuta</span>
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onOpenEditLogin}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 text-amber-300 border border-amber-400/35 text-xs sm:text-sm font-bold transition-colors cursor-pointer"
+                >
+                  <KeyRound className="w-4 h-4" />
+                  <span>Muutmiseks sisene koodiga</span>
+                </button>
+              )}
             </div>
           </div>
         )}
       </section>
 
-      {/* Tulemuste lisamise paneel */}
+      {/* Tulemuste lisamise paneel (ainult muutmisrežiimis) */}
+      {canEdit && (
       <section className="rounded-2xl bg-[#0a1326]/95 border border-slate-800/90 p-5 sm:p-6 shadow-xl space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
@@ -815,6 +834,7 @@ export function MeetingDetailView({
           <p className="text-xs sm:text-sm font-semibold text-rose-400">{entryError}</p>
         )}
       </section>
+      )}
 
       {/* Salvestatud tulemuste tabel */}
       <section className="rounded-2xl bg-[#0a1326]/95 border border-slate-800/90 shadow-xl overflow-hidden">
@@ -822,9 +842,11 @@ export function MeetingDetailView({
           <h2 className="text-base sm:text-lg font-bold text-white">
             Üldkoosoleku tulemused ({sortedResults.length})
           </h2>
-          <span className="text-xs text-slate-400 hidden sm:inline">
-            Tulemuse muutmisel uuenevad punktid ja üldedetabel koheselt.
-          </span>
+          {canEdit && (
+            <span className="text-xs text-slate-400 hidden sm:inline">
+              Tulemuse muutmisel uuenevad punktid ja üldedetabel koheselt.
+            </span>
+          )}
         </div>
 
         {sortedResults.length === 0 ? (
@@ -833,7 +855,9 @@ export function MeetingDetailView({
               Sellele üldkoosolekule pole veel tulemusi sisestatud
             </p>
             <p className="text-sm text-slate-400">
-              Kasuta ülalolevat vormi mängijate ja nende tulemuste lisamiseks.
+              {canEdit
+                ? 'Kasuta ülalolevat vormi mängijate ja nende tulemuste lisamiseks.'
+                : 'Tulemuste lisamiseks sisene muutmisrežiimi.'}
             </p>
           </div>
         ) : (
@@ -842,9 +866,15 @@ export function MeetingDetailView({
               <thead>
                 <tr className="bg-[#081021] border-b border-slate-800 text-[11px] sm:text-xs font-bold uppercase tracking-wider text-slate-400">
                   <th className="py-3.5 pl-4 sm:pl-6 pr-3">Mängija</th>
-                  <th className="py-3.5 px-3">Tulemus (muudetav)</th>
-                  <th className="py-3.5 px-3 text-right">Punktid</th>
-                  <th className="py-3.5 pl-3 pr-4 sm:pr-6 text-right">Tegevused</th>
+                  <th className="py-3.5 px-3">{canEdit ? 'Tulemus (muudetav)' : 'Tulemus'}</th>
+                  <th
+                    className={`py-3.5 px-3 text-right ${!canEdit ? 'pr-4 sm:pr-6' : ''}`}
+                  >
+                    Punktid
+                  </th>
+                  {canEdit && (
+                    <th className="py-3.5 pl-3 pr-4 sm:pr-6 text-right">Tegevused</th>
+                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/70">
@@ -911,74 +941,82 @@ export function MeetingDetailView({
                       </td>
 
                       <td className="py-3.5 px-3">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <select
-                            aria-label={`Tulemus mängijale ${player.name}`}
-                            value={currentPlacement}
-                            onChange={(e) =>
-                              onUpdateResultPlacement(
-                                meeting.id,
-                                player.id,
-                                e.target.value as Placement,
-                              )
-                            }
-                            className="px-3 py-1.5 rounded-xl bg-[#060c18] border border-slate-700 hover:border-amber-400/60 text-xs sm:text-sm font-semibold text-white focus:outline-none focus:border-amber-400 cursor-pointer"
-                          >
-                            {placementOptions.map((opt) => (
-                              <option key={opt.value} value={opt.value}>
-                                {opt.label} ({opt.points} p)
-                              </option>
-                            ))}
-                          </select>
-                          <div className="hidden sm:block">
-                            <PlacementBadge placement={currentPlacement} size="sm" />
+                        {canEdit ? (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <select
+                              aria-label={`Tulemus mängijale ${player.name}`}
+                              value={currentPlacement}
+                              onChange={(e) =>
+                                onUpdateResultPlacement(
+                                  meeting.id,
+                                  player.id,
+                                  e.target.value as Placement,
+                                )
+                              }
+                              className="px-3 py-1.5 rounded-xl bg-[#060c18] border border-slate-700 hover:border-amber-400/60 text-xs sm:text-sm font-semibold text-white focus:outline-none focus:border-amber-400 cursor-pointer"
+                            >
+                              {placementOptions.map((opt) => (
+                                <option key={opt.value} value={opt.value}>
+                                  {opt.label} ({opt.points} p)
+                                </option>
+                              ))}
+                            </select>
+                            <div className="hidden sm:block">
+                              <PlacementBadge placement={currentPlacement} size="sm" />
+                            </div>
                           </div>
-                        </div>
+                        ) : (
+                          <PlacementBadge placement={currentPlacement} size="sm" />
+                        )}
                       </td>
 
-                      <td className="py-3.5 px-3 text-right">
+                      <td
+                        className={`py-3.5 px-3 text-right ${!canEdit ? 'pr-4 sm:pr-6' : ''}`}
+                      >
                         <span className="text-xl font-black text-amber-300 tabular-nums">
                           +{points}
                         </span>
                       </td>
 
-                      <td className="py-3.5 pl-3 pr-4 sm:pr-6">
-                        <div className="flex items-center justify-end gap-1">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setRenamingPlayerId(player.id)
-                              setRenameDraft(player.name)
-                              setRenameError(null)
-                            }}
-                            className="p-2 rounded-lg text-slate-400 hover:text-sky-300 hover:bg-slate-800/80 transition-colors cursor-pointer"
-                            title="Muuda mängija nime"
-                          >
-                            <Edit3 className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onRequestRemoveResult(meeting, player)}
-                            className="p-2 rounded-lg text-slate-400 hover:text-amber-300 hover:bg-amber-400/10 transition-colors cursor-pointer"
-                            title="Eemalda tulemus sellelt üldkoosolekult"
-                          >
-                            <UserMinus className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              onRequestDeletePlayer(
-                                player,
-                                getPlayerParticipationCount(player.id),
-                              )
-                            }
-                            className="p-2 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
-                            title="Kustuta mängija kogu hooajast"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </td>
+                      {canEdit && (
+                        <td className="py-3.5 pl-3 pr-4 sm:pr-6">
+                          <div className="flex items-center justify-end gap-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setRenamingPlayerId(player.id)
+                                setRenameDraft(player.name)
+                                setRenameError(null)
+                              }}
+                              className="p-2 rounded-lg text-slate-400 hover:text-sky-300 hover:bg-slate-800/80 transition-colors cursor-pointer"
+                              title="Muuda mängija nime"
+                            >
+                              <Edit3 className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onRequestRemoveResult(meeting, player)}
+                              className="p-2 rounded-lg text-slate-400 hover:text-amber-300 hover:bg-amber-400/10 transition-colors cursor-pointer"
+                              title="Eemalda tulemus sellelt üldkoosolekult"
+                            >
+                              <UserMinus className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onRequestDeletePlayer(
+                                  player,
+                                  getPlayerParticipationCount(player.id),
+                                )
+                              }
+                              className="p-2 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                              title="Kustuta mängija kogu hooajast"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </td>
+                      )}
                     </tr>
                   )
                 })}

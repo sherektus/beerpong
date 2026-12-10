@@ -77,6 +77,70 @@ async function callRpc<T>(fnName: string, payload: Record<string, unknown>): Pro
   return (await response.json()) as T
 }
 
+export async function verifyCloudPasscode(passcode: string): Promise<void> {
+  await callRpc<{ ok: boolean }>('bp_verify_passcode', {
+    p_passcode: passcode,
+  })
+}
+
+export async function listPublicCloudSeasons(): Promise<SeasonSummary[]> {
+  const raw = await callRpc<
+    Array<{
+      season: string
+      players_count: number
+      meetings_count: number
+      revision: number
+      updated_at: string
+    }>
+  >('bp_public_list_seasons', {})
+
+  return (raw ?? []).map((item) => ({
+    season: item.season,
+    playersCount: Number(item.players_count) || 0,
+    meetingsCount: Number(item.meetings_count) || 0,
+    revision: Number(item.revision) || 1,
+    updatedAt: item.updated_at || new Date().toISOString(),
+  }))
+}
+
+export async function fetchPublicCloudSeasonData(
+  season: string = SEASON_LABEL,
+): Promise<CloudSeasonSnapshot> {
+  const raw = await callRpc<{
+    season?: string
+    data: unknown
+    revision: number
+    updated_at: string
+  }>('bp_public_get_season_data', {
+    p_season: season,
+  })
+
+  const sanitized = validateAndSanitizeAppData(raw.data)
+  const resolvedSeason = raw.season || sanitized.season || season
+  return {
+    season: resolvedSeason,
+    data: { ...sanitized, season: resolvedSeason },
+    revision: Number(raw.revision) || 1,
+    updatedAt: raw.updated_at || new Date().toISOString(),
+  }
+}
+
+export async function checkPublicCloudRevision(
+  season: string = SEASON_LABEL,
+): Promise<{ revision: number; updatedAt: string | null }> {
+  const raw = await callRpc<{
+    revision: number
+    updated_at: string | null
+  }>('bp_public_check_revision', {
+    p_season: season,
+  })
+
+  return {
+    revision: Number(raw.revision) || 0,
+    updatedAt: raw.updated_at,
+  }
+}
+
 export async function listCloudSeasons(passcode: string): Promise<SeasonSummary[]> {
   const raw = await callRpc<
     Array<{

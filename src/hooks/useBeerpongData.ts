@@ -11,18 +11,19 @@ import type {
 import {
   archiveCloudSeason,
   changeCloudPasscode,
-  checkCloudRevision,
+  checkPublicCloudRevision,
   clearStoredPasscode,
   CloudAuthError,
   createCloudSeason,
-  fetchCloudSeasonData,
-  listCloudSeasons,
+  fetchPublicCloudSeasonData,
+  listPublicCloudSeasons,
   loadStoredActiveSeason,
   loadStoredPasscode,
   renameCloudSeason,
   saveCloudSeasonData,
   storeActiveSeason,
   storePasscode,
+  verifyCloudPasscode,
 } from '../utils/cloud'
 import {
   calculateLeaderboard,
@@ -54,8 +55,9 @@ export function useBeerpongData(options: UseBeerpongDataOptions = {}) {
   const [activeSeason, setActiveSeason] = useState<string>(() => loadStoredActiveSeason())
   const [seasons, setSeasons] = useState<SeasonSummary[]>([])
   const [data, setData] = useState<AppData>(() => createEmptyAppData(loadStoredActiveSeason()))
-  const [isUnlocked, setIsUnlocked] = useState(false)
-  const [isCheckingStored, setIsCheckingStored] = useState(true)
+  const [isInitialLoading, setIsInitialLoading] = useState(true)
+  const [initialLoadError, setInitialLoadError] = useState<string | null>(null)
+  const [canEdit, setCanEdit] = useState(false)
   const [isAuthSubmitting, setIsAuthSubmitting] = useState(false)
   const [isSwitchingSeason, setIsSwitchingSeason] = useState(false)
   const [authError, setAuthError] = useState<string | null>(null)
@@ -79,19 +81,12 @@ export function useBeerpongData(options: UseBeerpongDataOptions = {}) {
     document.title = `${formatHeaderGameTitle(data.gameName)} ${activeSeason} – ÜLDKOOSOLEKUTE PUNKTITABEL`
   }, [activeSeason, data.gameName])
 
-  const lockApp = useCallback((message?: string) => {
+  const lockEditMode = useCallback((message?: string) => {
     clearStoredPasscode()
     passcodeRef.current = null
     pendingSaveRef.current = null
     savingRef.current = false
-    setIsUnlocked(false)
-    setSeasons([])
-    const empty = createEmptyAppData(activeSeasonRef.current)
-    setData(empty)
-    dataRef.current = empty
-    revisionRef.current = 1
-    setLastSyncedAt(null)
-    setSyncStatus('synced')
+    setCanEdit(false)
     setAuthError(message ?? null)
   }, [])
 
@@ -127,11 +122,11 @@ export function useBeerpongData(options: UseBeerpongDataOptions = {}) {
     [syncLocalSeasonSummary],
   )
 
-  const loadSeasonAndList = useCallback(
-    async (passcode: string, targetSeason: string) => {
+  const loadPublicSeasonAndList = useCallback(
+    async (targetSeason: string) => {
       const [seasonsList, snapshot] = await Promise.all([
-        listCloudSeasons(passcode),
-        fetchCloudSeasonData(passcode, targetSeason),
+        listPublicCloudSeasons(),
+        fetchPublicCloudSeasonData(targetSeason),
       ])
       setSeasons(seasonsList)
       applyCloudSnapshot(snapshot.season, snapshot.data, snapshot.revision, snapshot.updatedAt)
@@ -139,16 +134,17 @@ export function useBeerpongData(options: UseBeerpongDataOptions = {}) {
     [applyCloudSnapshot],
   )
 
-  const unlockWithPasscode = useCallback(
+  const unlockEditMode = useCallback(
     async (passcode: string, remember: boolean): Promise<boolean> => {
       setIsAuthSubmitting(true)
       setAuthError(null)
       try {
-        await loadSeasonAndList(passcode, activeSeasonRef.current)
+        await verifyCloudPasscode(passcode)
         passcodeRef.current = passcode
         rememberRef.current = remember
         storePasscode(passcode, remember)
-        setIsUnlocked(true)
+        setCanEdit(true)
+        await loadPublicSeasonAndList(activeSeasonRef.current)
         return true
       } catch (err) {
         if (err instanceof CloudAuthError) {
@@ -165,42 +161,54 @@ export function useBeerpongData(options: UseBeerpongDataOptions = {}) {
         setIsAuthSubmitting(false)
       }
     },
-    [loadSeasonAndList],
+    [loadPublicSeasonAndList],
   )
 
-  // Automaatne sisenemine meeldejäetud koodiga lehe laadimisel
+  const clearAuthError = useCallback(() => {
+    setAuthError(null)
+  }, [])
+
+  // Lae avalikud andmed kohe lehe avamisel + kontrolli taustal meeldejäetud muutmiskoodi
   useEffect(() => {
     let active = true
-    const stored = loadStoredPasscode()
-    if (!stored) {
-      setIsCheckingStored(false)
-      return
-    }
 
-    loadSeasonAndList(stored.passcode, activeSeasonRef.current)
-      .then(() => {
+    const init = async () => {
+      try {
+        setInitialLoadError(null)
+        await loadPublicSeasonAndList(activeSeasonRef.current)
+      } catch (err) {
+        if (!active) return
+        setInitialLoadError(
+          err instanceof Error
+            ? err.message
+            : 'Ühendus pilveandmebaasiga ebaõnnestus. Proovi lehte värskendada.',
+        )
+      } finally {
+        if (active) setIsInitialLoading(false)
+      }
+
+      const stored = loadStoredPasscode()
+      if (!stored || !active) return
+
+      try {
+        await verifyCloudPasscode(stored.passcode)
         if (!active) return
         passcodeRef.current = stored.passcode
         rememberRef.current = stored.remember
-        setIsUnlocked(true)
-      })
-      .catch((err) => {
+        setCanEdit(true)
+      } catch (err) {
         if (!active) return
         if (err instanceof CloudAuthError) {
           clearStoredPasscode()
-          setAuthError('Salvestatud ligipääsukood ei kehti enam. Sisesta uus kood.')
-        } else {
-          setAuthError('Ühendus serveriga ebaõnnestus. Proovi uuesti siseneda.')
         }
-      })
-      .finally(() => {
-        if (active) setIsCheckingStored(false)
-      })
+      }
+    }
 
+    void init()
     return () => {
       active = false
     }
-  }, [loadSeasonAndList])
+  }, [loadPublicSeasonAndList])
 
   const flushCloudSave = useCallback(async () => {
     if (savingRef.current) return
@@ -241,7 +249,10 @@ export function useBeerpongData(options: UseBeerpongDataOptions = {}) {
       }
     } catch (err) {
       if (err instanceof CloudAuthError) {
-        lockApp('Ligipääsukood on vahepeal muutunud. Sisesta uus kood.')
+        lockEditMode('Ligipääsukood on vahepeal muutunud. Sisesta muutmiseks uus kood.')
+        optionsRef.current.onSyncError?.(
+          'Ligipääsukood on muutunud – lülitati tagasi vaatamisrežiimi.',
+        )
         return
       }
       setSyncStatus('error')
@@ -253,10 +264,11 @@ export function useBeerpongData(options: UseBeerpongDataOptions = {}) {
     } finally {
       savingRef.current = false
     }
-  }, [applyCloudSnapshot, lockApp, syncLocalSeasonSummary])
+  }, [applyCloudSnapshot, lockEditMode, syncLocalSeasonSummary])
 
   const commitData = useCallback(
     (updater: (prev: AppData) => AppData) => {
+      if (!passcodeRef.current) return
       const nextRaw = updater(dataRef.current)
       const next: AppData = { ...nextRaw, season: activeSeasonRef.current }
       dataRef.current = next
@@ -270,8 +282,7 @@ export function useBeerpongData(options: UseBeerpongDataOptions = {}) {
 
   const refreshFromCloud = useCallback(
     async (silentIfUnchanged = false): Promise<boolean> => {
-      const passcode = passcodeRef.current
-      if (!passcode || savingRef.current || pendingSaveRef.current) return false
+      if (savingRef.current || pendingSaveRef.current) return false
 
       if (!silentIfUnchanged) {
         setSyncStatus('refreshing')
@@ -281,19 +292,19 @@ export function useBeerpongData(options: UseBeerpongDataOptions = {}) {
         const currentSeason = activeSeasonRef.current
         if (silentIfUnchanged) {
           const [check, list] = await Promise.all([
-            checkCloudRevision(passcode, currentSeason),
-            listCloudSeasons(passcode),
+            checkPublicCloudRevision(currentSeason),
+            listPublicCloudSeasons(),
           ])
           setSeasons(list)
           if (check.revision === revisionRef.current && check.revision > 0) {
             return false
           }
         } else {
-          const list = await listCloudSeasons(passcode)
+          const list = await listPublicCloudSeasons()
           setSeasons(list)
         }
 
-        const snapshot = await fetchCloudSeasonData(passcode, currentSeason)
+        const snapshot = await fetchPublicCloudSeasonData(currentSeason)
         const changed =
           snapshot.revision !== revisionRef.current || snapshot.season !== currentSeason
         applyCloudSnapshot(snapshot.season, snapshot.data, snapshot.revision, snapshot.updatedAt)
@@ -301,11 +312,7 @@ export function useBeerpongData(options: UseBeerpongDataOptions = {}) {
           optionsRef.current.onRemoteUpdate?.()
         }
         return changed
-      } catch (err) {
-        if (err instanceof CloudAuthError) {
-          lockApp('Ligipääsukood on vahepeal muutunud. Sisesta uus kood.')
-          return false
-        }
+      } catch {
         if (!silentIfUnchanged) {
           setSyncStatus('error')
           optionsRef.current.onSyncError?.('Andmete värskendamine pilvest ebaõnnestus.')
@@ -313,34 +320,27 @@ export function useBeerpongData(options: UseBeerpongDataOptions = {}) {
         return false
       }
     },
-    [applyCloudSnapshot, lockApp],
+    [applyCloudSnapshot],
   )
 
   const switchSeason = useCallback(
     async (targetSeason: string): Promise<ActionResult> => {
-      const passcode = passcodeRef.current
-      if (!passcode) return { ok: false, error: 'Sessioon puudub.' }
       if (targetSeason === activeSeasonRef.current) return { ok: true }
 
       setIsSwitchingSeason(true)
       setSyncStatus('refreshing')
       try {
-        // Oota ära pooleliolev salvestus, kui käib
         if (pendingSaveRef.current) {
           await flushCloudSave()
         }
         const [list, snapshot] = await Promise.all([
-          listCloudSeasons(passcode),
-          fetchCloudSeasonData(passcode, targetSeason),
+          listPublicCloudSeasons(),
+          fetchPublicCloudSeasonData(targetSeason),
         ])
         setSeasons(list)
         applyCloudSnapshot(snapshot.season, snapshot.data, snapshot.revision, snapshot.updatedAt)
         return { ok: true }
       } catch (err) {
-        if (err instanceof CloudAuthError) {
-          lockApp('Ligipääsukood on vahepeal muutunud. Sisesta uus kood.')
-          return { ok: false, error: err.message }
-        }
         setSyncStatus('error')
         return {
           ok: false,
@@ -351,7 +351,7 @@ export function useBeerpongData(options: UseBeerpongDataOptions = {}) {
         setIsSwitchingSeason(false)
       }
     },
-    [applyCloudSnapshot, flushCloudSave, lockApp],
+    [applyCloudSnapshot, flushCloudSave],
   )
 
   const createSeason = useCallback(
@@ -361,7 +361,7 @@ export function useBeerpongData(options: UseBeerpongDataOptions = {}) {
       customScoring?: ScoringConfig,
     ): Promise<ActionResult<string>> => {
       const passcode = passcodeRef.current
-      if (!passcode) return { ok: false, error: 'Sessioon puudub.' }
+      if (!passcode) return { ok: false, error: 'Muutmiseks sisene ligipääsukoodiga.' }
       const name = rawName.trim()
       if (!name) return { ok: false, error: 'Sisesta uue hooaja või ürituse nimi.' }
 
@@ -386,13 +386,13 @@ export function useBeerpongData(options: UseBeerpongDataOptions = {}) {
           created.revision,
           created.season,
         )
-        const list = await listCloudSeasons(passcode)
+        const list = await listPublicCloudSeasons()
         setSeasons(list)
         applyCloudSnapshot(created.season, saved.data, saved.revision, saved.updatedAt)
         return { ok: true, data: created.season }
       } catch (err) {
         if (err instanceof CloudAuthError) {
-          lockApp('Ligipääsukood on vahepeal muutunud. Sisesta uus kood.')
+          lockEditMode('Ligipääsukood on vahepeal muutunud. Sisesta uus kood.')
           return { ok: false, error: err.message }
         }
         return {
@@ -403,11 +403,14 @@ export function useBeerpongData(options: UseBeerpongDataOptions = {}) {
         setIsSwitchingSeason(false)
       }
     },
-    [applyCloudSnapshot, flushCloudSave, lockApp],
+    [applyCloudSnapshot, flushCloudSave, lockEditMode],
   )
 
   const updateSeasonSettings = useCallback(
     (rawGameName: string, customScoring: ScoringConfig): ActionResult => {
+      if (!passcodeRef.current) {
+        return { ok: false, error: 'Muutmiseks sisene ligipääsukoodiga.' }
+      }
       const gameName = rawGameName.trim()
       if (!gameName) {
         return { ok: false, error: 'Sisesta mängu nimi.' }
@@ -426,7 +429,7 @@ export function useBeerpongData(options: UseBeerpongDataOptions = {}) {
   const renameSeason = useCallback(
     async (oldSeason: string, rawNewName: string): Promise<ActionResult<string>> => {
       const passcode = passcodeRef.current
-      if (!passcode) return { ok: false, error: 'Sessioon puudub.' }
+      if (!passcode) return { ok: false, error: 'Muutmiseks sisene ligipääsukoodiga.' }
       const newName = rawNewName.trim()
       if (!newName) return { ok: false, error: 'Hooaja või ürituse nimi ei tohi olla tühi.' }
 
@@ -435,7 +438,7 @@ export function useBeerpongData(options: UseBeerpongDataOptions = {}) {
           await flushCloudSave()
         }
         const renamed = await renameCloudSeason(passcode, oldSeason, newName)
-        const list = await listCloudSeasons(passcode)
+        const list = await listPublicCloudSeasons()
         setSeasons(list)
         if (activeSeasonRef.current === oldSeason) {
           applyCloudSnapshot(renamed.season, renamed.data, renamed.revision, renamed.updatedAt)
@@ -443,7 +446,7 @@ export function useBeerpongData(options: UseBeerpongDataOptions = {}) {
         return { ok: true, data: renamed.season }
       } catch (err) {
         if (err instanceof CloudAuthError) {
-          lockApp('Ligipääsukood on vahepeal muutunud. Sisesta uus kood.')
+          lockEditMode('Ligipääsukood on vahepeal muutunud. Sisesta uus kood.')
           return { ok: false, error: err.message }
         }
         return {
@@ -452,13 +455,13 @@ export function useBeerpongData(options: UseBeerpongDataOptions = {}) {
         }
       }
     },
-    [applyCloudSnapshot, flushCloudSave, lockApp],
+    [applyCloudSnapshot, flushCloudSave, lockEditMode],
   )
 
   const deleteSeason = useCallback(
     async (seasonName: string): Promise<ActionResult> => {
       const passcode = passcodeRef.current
-      if (!passcode) return { ok: false, error: 'Sessioon puudub.' }
+      if (!passcode) return { ok: false, error: 'Muutmiseks sisene ligipääsukoodiga.' }
 
       setIsSwitchingSeason(true)
       try {
@@ -469,18 +472,18 @@ export function useBeerpongData(options: UseBeerpongDataOptions = {}) {
         }
 
         await archiveCloudSeason(passcode, seasonName)
-        const list = await listCloudSeasons(passcode)
+        const list = await listPublicCloudSeasons()
         setSeasons(list)
 
         if (activeSeasonRef.current === seasonName) {
           const fallbackSeason = list[0]?.season ?? SEASON_LABEL
-          const snapshot = await fetchCloudSeasonData(passcode, fallbackSeason)
+          const snapshot = await fetchPublicCloudSeasonData(fallbackSeason)
           applyCloudSnapshot(snapshot.season, snapshot.data, snapshot.revision, snapshot.updatedAt)
         }
         return { ok: true }
       } catch (err) {
         if (err instanceof CloudAuthError) {
-          lockApp('Ligipääsukood on vahepeal muutunud. Sisesta uus kood.')
+          lockEditMode('Ligipääsukood on vahepeal muutunud. Sisesta uus kood.')
           return { ok: false, error: err.message }
         }
         return {
@@ -491,12 +494,12 @@ export function useBeerpongData(options: UseBeerpongDataOptions = {}) {
         setIsSwitchingSeason(false)
       }
     },
-    [applyCloudSnapshot, flushCloudSave, lockApp],
+    [applyCloudSnapshot, flushCloudSave, lockEditMode],
   )
 
-  // Automaatne taustasünkroonimine (iga 8 sekundi järel ja akna fookusesse naastes)
+  // Automaatne taustasünkroonimine kõigile kasutajatele (iga 8 sekundi järel ja akna fookusesse naastes)
   useEffect(() => {
-    if (!isUnlocked) return
+    if (isInitialLoading) return
 
     const intervalId = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
@@ -518,7 +521,7 @@ export function useBeerpongData(options: UseBeerpongDataOptions = {}) {
       window.removeEventListener('focus', handleVisibilityOrFocus)
       document.removeEventListener('visibilitychange', handleVisibilityOrFocus)
     }
-  }, [isUnlocked, refreshFromCloud])
+  }, [isInitialLoading, refreshFromCloud])
 
   const updatePasscode = useCallback(
     async (currentPasscode: string, newPasscode: string): Promise<ActionResult> => {
@@ -1012,17 +1015,19 @@ export function useBeerpongData(options: UseBeerpongDataOptions = {}) {
     activeSeason,
     seasons,
     isSwitchingSeason,
+    isInitialLoading,
+    initialLoadError,
     data,
     leaderboard,
     sortedMeetings,
-    isUnlocked,
-    isCheckingStored,
+    canEdit,
     isAuthSubmitting,
     authError,
     syncStatus,
     lastSyncedAt,
-    unlockWithPasscode,
-    lockApp,
+    unlockEditMode,
+    lockEditMode,
+    clearAuthError,
     refreshFromCloud,
     switchSeason,
     createSeason,

@@ -33,9 +33,11 @@ import { parseBackupJson, serializeBackupJson } from '../utils/storage'
 interface DataModalProps {
   isOpen: boolean
   initialSection?: 'import' | 'export' | 'backup' | 'security'
+  canEdit: boolean
   data: AppData
   leaderboard: LeaderboardEntry[]
   onClose: () => void
+  onOpenEditLogin: () => void
   onImportExcel: (preview: ExcelImportPreview, mode: 'merge' | 'replace') => void
   onRestoreBackup: (restored: AppData) => void
   onRequestClearAll: () => void
@@ -49,9 +51,11 @@ interface DataModalProps {
 export function DataModal({
   isOpen,
   initialSection = 'import',
+  canEdit,
   data,
   leaderboard,
   onClose,
+  onOpenEditLogin,
   onImportExcel,
   onRestoreBackup,
   onRequestClearAll,
@@ -83,7 +87,7 @@ export function DataModal({
 
   useEffect(() => {
     if (isOpen) {
-      setSection(initialSection)
+      setSection(!canEdit && initialSection !== 'export' ? 'export' : initialSection)
     } else {
       setSelectedFile(null)
       setPreview(null)
@@ -244,60 +248,80 @@ export function DataModal({
         </div>
 
         {/* Sektsiooni vahelehed */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-2 bg-[#081021] border-b border-slate-800/80">
-          <button
-            type="button"
-            onClick={() => setSection('import')}
-            className={`flex items-center justify-center gap-1.5 py-2.5 px-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-              section === 'import'
-                ? 'bg-amber-400 text-slate-950 shadow'
-                : 'text-slate-300 hover:bg-slate-800/60'
-            }`}
-          >
-            <Upload className="w-4 h-4 shrink-0" />
-            <span>Exceli import</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setSection('export')}
-            className={`flex items-center justify-center gap-1.5 py-2.5 px-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-              section === 'export'
-                ? 'bg-amber-400 text-slate-950 shadow'
-                : 'text-slate-300 hover:bg-slate-800/60'
-            }`}
-          >
-            <Download className="w-4 h-4 shrink-0" />
-            <span>Eksport</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setSection('backup')}
-            className={`flex items-center justify-center gap-1.5 py-2.5 px-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-              section === 'backup'
-                ? 'bg-amber-400 text-slate-950 shadow'
-                : 'text-slate-300 hover:bg-slate-800/60'
-            }`}
-          >
-            <HardDriveDownload className="w-4 h-4 shrink-0" />
-            <span>Varukoopia</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setSection('security')}
-            className={`flex items-center justify-center gap-1.5 py-2.5 px-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-              section === 'security'
-                ? 'bg-amber-400 text-slate-950 shadow'
-                : 'text-slate-300 hover:bg-slate-800/60'
-            }`}
-          >
-            <KeyRound className="w-4 h-4 shrink-0" />
-            <span>Ligipääsukood</span>
-          </button>
-        </div>
+        {canEdit ? (
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-2 bg-[#081021] border-b border-slate-800/80">
+            <button
+              type="button"
+              onClick={() => setSection('import')}
+              className={`flex items-center justify-center gap-1.5 py-2.5 px-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                section === 'import'
+                  ? 'bg-amber-400 text-slate-950 shadow'
+                  : 'text-slate-300 hover:bg-slate-800/60'
+              }`}
+            >
+              <Upload className="w-4 h-4 shrink-0" />
+              <span>Exceli import</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSection('export')}
+              className={`flex items-center justify-center gap-1.5 py-2.5 px-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                section === 'export'
+                  ? 'bg-amber-400 text-slate-950 shadow'
+                  : 'text-slate-300 hover:bg-slate-800/60'
+              }`}
+            >
+              <Download className="w-4 h-4 shrink-0" />
+              <span>Eksport</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSection('backup')}
+              className={`flex items-center justify-center gap-1.5 py-2.5 px-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                section === 'backup'
+                  ? 'bg-amber-400 text-slate-950 shadow'
+                  : 'text-slate-300 hover:bg-slate-800/60'
+              }`}
+            >
+              <HardDriveDownload className="w-4 h-4 shrink-0" />
+              <span>Varukoopia</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSection('security')}
+              className={`flex items-center justify-center gap-1.5 py-2.5 px-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                section === 'security'
+                  ? 'bg-amber-400 text-slate-950 shadow'
+                  : 'text-slate-300 hover:bg-slate-800/60'
+              }`}
+            >
+              <KeyRound className="w-4 h-4 shrink-0" />
+              <span>Ligipääsukood</span>
+            </button>
+          </div>
+        ) : (
+          <div className="px-5 sm:px-6 py-3 bg-[#081021] border-b border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <p className="text-xs text-slate-300">
+              Vaatamisrežiimis saad andmeid eksportida. Importimiseks, taastamiseks ja koodi
+              muutmiseks sisene muutmisrežiimi.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                onClose()
+                onOpenEditLogin()
+              }}
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs shrink-0 transition-colors cursor-pointer"
+            >
+              <KeyRound className="w-3.5 h-3.5" />
+              <span>Sisene muutmisrežiimi</span>
+            </button>
+          </div>
+        )}
 
         {/* Sisu */}
         <div className="p-5 sm:p-6 overflow-y-auto space-y-5">
-          {section === 'import' && (
+          {canEdit && section === 'import' && (
             <div className="space-y-4">
               <div className="p-4 rounded-xl bg-[#0e1a33]/80 border border-slate-700/50 text-xs sm:text-sm text-slate-300 space-y-2">
                 <p className="font-semibold text-amber-300">
@@ -589,7 +613,7 @@ export function DataModal({
             </div>
           )}
 
-          {section === 'backup' && (
+          {canEdit && section === 'backup' && (
             <div className="space-y-4">
               {/* Varukoopia allalaadimine */}
               <div className="p-4 rounded-xl bg-[#0e1a33] border border-slate-700/50 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -699,7 +723,7 @@ export function DataModal({
             </div>
           )}
 
-          {section === 'security' && (
+          {canEdit && section === 'security' && (
             <form onSubmit={handlePasscodeSubmit} className="space-y-4">
               <div className="p-4 rounded-xl bg-[#0e1a33] border border-slate-700/50 space-y-1">
                 <h3 className="font-bold text-white text-sm sm:text-base">

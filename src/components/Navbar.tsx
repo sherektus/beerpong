@@ -5,6 +5,7 @@ import {
   CloudOff,
   Database,
   HelpCircle,
+  KeyRound,
   Loader2,
   Lock,
   RefreshCw,
@@ -26,10 +27,12 @@ interface NavbarProps {
   activeGameName: string
   seasonsCount: number
   isSwitchingSeason: boolean
+  canEdit: boolean
   onSelectTab: (tab: ActiveTab) => void
   onOpenSeasonModal: () => void
   onOpenGuideModal: () => void
   onOpenDataModal: () => void
+  onOpenEditLogin: () => void
   onRefresh: () => void
   onLock: () => void
   syncStatus: SyncStatus
@@ -44,10 +47,12 @@ export function Navbar({
   activeGameName,
   seasonsCount,
   isSwitchingSeason,
+  canEdit,
   onSelectTab,
   onOpenSeasonModal,
   onOpenGuideModal,
   onOpenDataModal,
+  onOpenEditLogin,
   onRefresh,
   onLock,
   syncStatus,
@@ -222,15 +227,29 @@ export function Navbar({
               <span className="hidden sm:inline">Andmed</span>
             </button>
 
-            <button
-              type="button"
-              onClick={onLock}
-              title="Lukusta leht (logi välja)"
-              className="p-2 rounded-xl bg-[#0e1a33] hover:bg-rose-500/15 text-slate-300 hover:text-rose-300 border border-slate-700/70 hover:border-rose-500/35 transition-colors cursor-pointer"
-              aria-label="Lukusta leht"
-            >
-              <Lock className="w-4 h-4" />
-            </button>
+            {canEdit ? (
+              <button
+                type="button"
+                onClick={onLock}
+                title="Lukusta muutmisrežiim (tagasi vaatamisrežiimi)"
+                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-500/12 hover:bg-rose-500/15 text-emerald-300 hover:text-rose-300 border border-emerald-500/35 hover:border-rose-500/40 transition-colors cursor-pointer"
+                aria-label="Lukusta muutmisrežiim"
+              >
+                <Lock className="w-4 h-4 shrink-0" />
+                <span className="hidden sm:inline">Lukusta</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onOpenEditLogin}
+                title="Sisene koodiga muutmisrežiimi"
+                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-xl text-xs sm:text-sm font-extrabold bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 shadow-md shadow-amber-500/15 transition-all cursor-pointer"
+                aria-label="Sisene muutmisrežiimi"
+              >
+                <KeyRound className="w-4 h-4 shrink-0" />
+                <span className="hidden sm:inline">Muuda</span>
+              </button>
+            )}
           </div>
         </div>
 

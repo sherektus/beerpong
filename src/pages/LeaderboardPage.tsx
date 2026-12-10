@@ -4,6 +4,7 @@ import {
   Download,
   FileSpreadsheet,
   Gamepad2,
+  KeyRound,
   Medal,
   Plus,
   Search,
@@ -22,10 +23,12 @@ interface LeaderboardPageProps {
   season: string
   gameName: string
   scoring: ScoringConfig
+  canEdit: boolean
   leaderboard: LeaderboardEntry[]
   meetings: Meeting[]
   onSelectPlayer: (playerId: string) => void
   onOpenSeasonModal: (initialTab?: 'list' | 'settings' | 'create') => void
+  onOpenEditLogin: () => void
   onGoToMeetings: () => void
   onGoToPlayers: () => void
   onOpenImportModal: () => void
@@ -36,10 +39,12 @@ export function LeaderboardPage({
   season,
   gameName,
   scoring,
+  canEdit,
   leaderboard,
   meetings,
   onSelectPlayer,
   onOpenSeasonModal,
+  onOpenEditLogin,
   onGoToMeetings,
   onGoToPlayers,
   onOpenImportModal,
@@ -101,16 +106,23 @@ export function LeaderboardPage({
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>Hooaeg / üritus: {season}</span>
               </button>
-              <button
-                type="button"
-                onClick={() => onOpenSeasonModal('settings')}
-                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#132242] hover:bg-[#1a2e59] border border-slate-700/80 hover:border-amber-400/40 text-slate-200 hover:text-amber-200 text-xs font-semibold transition-colors cursor-pointer"
-                title="Muuda mängu ja punktisummasid"
-              >
-                <Gamepad2 className="w-3.5 h-3.5 text-amber-400" />
-                <span>{gameName}</span>
-                <SlidersHorizontal className="w-3 h-3 opacity-70" />
-              </button>
+              {canEdit ? (
+                <button
+                  type="button"
+                  onClick={() => onOpenSeasonModal('settings')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#132242] hover:bg-[#1a2e59] border border-slate-700/80 hover:border-amber-400/40 text-slate-200 hover:text-amber-200 text-xs font-semibold transition-colors cursor-pointer"
+                  title="Muuda mängu ja punktisummasid"
+                >
+                  <Gamepad2 className="w-3.5 h-3.5 text-amber-400" />
+                  <span>{gameName}</span>
+                  <SlidersHorizontal className="w-3 h-3 opacity-70" />
+                </button>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#132242] border border-slate-700/80 text-slate-200 text-xs font-semibold">
+                  <Gamepad2 className="w-3.5 h-3.5 text-amber-400" />
+                  <span>{gameName}</span>
+                </span>
+              )}
             </div>
             <h1 className="font-[var(--font-display)] text-2xl sm:text-3xl md:text-4xl font-black tracking-tight text-white">
               Üldedetabel
@@ -121,32 +133,55 @@ export function LeaderboardPage({
             </p>
           </div>
 
-          {/* Punktisüsteemi kaart (klikitav muutmiseks) */}
-          <button
-            type="button"
-            onClick={() => onOpenSeasonModal('settings')}
-            title="Vajuta mängu ja punktisummade muutmiseks"
-            className="grid grid-cols-2 sm:grid-cols-4 gap-2 shrink-0 text-left group cursor-pointer"
-          >
-            <div className="px-3.5 py-2.5 rounded-xl bg-amber-400/10 group-hover:bg-amber-400/15 border border-amber-400/30 text-center transition-colors">
-              <div className="text-[11px] font-semibold text-amber-200/90">1. koht</div>
-              <div className="text-lg font-black text-amber-300 tabular-nums">{scoring.first} p</div>
-            </div>
-            <div className="px-3.5 py-2.5 rounded-xl bg-slate-300/10 group-hover:bg-slate-300/15 border border-slate-300/25 text-center transition-colors">
-              <div className="text-[11px] font-semibold text-slate-300">2. koht</div>
-              <div className="text-lg font-black text-slate-100 tabular-nums">{scoring.second} p</div>
-            </div>
-            <div className="px-3.5 py-2.5 rounded-xl bg-orange-500/10 group-hover:bg-orange-500/15 border border-orange-400/30 text-center transition-colors">
-              <div className="text-[11px] font-semibold text-orange-200/90">3. koht</div>
-              <div className="text-lg font-black text-orange-300 tabular-nums">{scoring.third} p</div>
-            </div>
-            <div className="px-3.5 py-2.5 rounded-xl bg-sky-500/10 group-hover:bg-sky-500/15 border border-sky-400/25 text-center transition-colors">
-              <div className="text-[11px] font-semibold text-sky-200/90">Osales</div>
-              <div className="text-lg font-black text-sky-300 tabular-nums">
-                {scoring.participated} p
+          {/* Punktisüsteemi kaart (muutmisrežiimis klikitav) */}
+          {canEdit ? (
+            <button
+              type="button"
+              onClick={() => onOpenSeasonModal('settings')}
+              title="Vajuta mängu ja punktisummade muutmiseks"
+              className="grid grid-cols-2 sm:grid-cols-4 gap-2 shrink-0 text-left group cursor-pointer"
+            >
+              <div className="px-3.5 py-2.5 rounded-xl bg-amber-400/10 group-hover:bg-amber-400/15 border border-amber-400/30 text-center transition-colors">
+                <div className="text-[11px] font-semibold text-amber-200/90">1. koht</div>
+                <div className="text-lg font-black text-amber-300 tabular-nums">{scoring.first} p</div>
+              </div>
+              <div className="px-3.5 py-2.5 rounded-xl bg-slate-300/10 group-hover:bg-slate-300/15 border border-slate-300/25 text-center transition-colors">
+                <div className="text-[11px] font-semibold text-slate-300">2. koht</div>
+                <div className="text-lg font-black text-slate-100 tabular-nums">{scoring.second} p</div>
+              </div>
+              <div className="px-3.5 py-2.5 rounded-xl bg-orange-500/10 group-hover:bg-orange-500/15 border border-orange-400/30 text-center transition-colors">
+                <div className="text-[11px] font-semibold text-orange-200/90">3. koht</div>
+                <div className="text-lg font-black text-orange-300 tabular-nums">{scoring.third} p</div>
+              </div>
+              <div className="px-3.5 py-2.5 rounded-xl bg-sky-500/10 group-hover:bg-sky-500/15 border border-sky-400/25 text-center transition-colors">
+                <div className="text-[11px] font-semibold text-sky-200/90">Osales</div>
+                <div className="text-lg font-black text-sky-300 tabular-nums">
+                  {scoring.participated} p
+                </div>
+              </div>
+            </button>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 shrink-0">
+              <div className="px-3.5 py-2.5 rounded-xl bg-amber-400/10 border border-amber-400/30 text-center">
+                <div className="text-[11px] font-semibold text-amber-200/90">1. koht</div>
+                <div className="text-lg font-black text-amber-300 tabular-nums">{scoring.first} p</div>
+              </div>
+              <div className="px-3.5 py-2.5 rounded-xl bg-slate-300/10 border border-slate-300/25 text-center">
+                <div className="text-[11px] font-semibold text-slate-300">2. koht</div>
+                <div className="text-lg font-black text-slate-100 tabular-nums">{scoring.second} p</div>
+              </div>
+              <div className="px-3.5 py-2.5 rounded-xl bg-orange-500/10 border border-orange-400/30 text-center">
+                <div className="text-[11px] font-semibold text-orange-200/90">3. koht</div>
+                <div className="text-lg font-black text-orange-300 tabular-nums">{scoring.third} p</div>
+              </div>
+              <div className="px-3.5 py-2.5 rounded-xl bg-sky-500/10 border border-sky-400/25 text-center">
+                <div className="text-[11px] font-semibold text-sky-200/90">Osales</div>
+                <div className="text-lg font-black text-sky-300 tabular-nums">
+                  {scoring.participated} p
+                </div>
               </div>
             </div>
-          </button>
+          )}
         </div>
       </section>
 
@@ -329,14 +364,16 @@ export function LeaderboardPage({
               <Download className="w-3.5 h-3.5" />
               <span>CSV</span>
             </button>
-            <button
-              type="button"
-              onClick={onGoToMeetings}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-amber-400 hover:bg-amber-300 text-slate-950 transition-colors cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Lisa üldkoosolek</span>
-            </button>
+            {canEdit && (
+              <button
+                type="button"
+                onClick={onGoToMeetings}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-amber-400 hover:bg-amber-300 text-slate-950 transition-colors cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Lisa üldkoosolek</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -351,36 +388,50 @@ export function LeaderboardPage({
                 Punktitabel on veel tühi
               </h3>
               <p className="text-sm text-slate-400">
-                Alustamiseks loo esimene üldkoosolek, lisa mängijaid või impordi olemasolevad
-                tulemused otse Exceli (.xlsx) failist.
+                {canEdit
+                  ? 'Alustamiseks loo esimene üldkoosolek, lisa mängijaid või impordi olemasolevad tulemused otse Exceli (.xlsx) failist.'
+                  : 'Selles punktitabelis pole veel tulemusi sisestatud. Tulemuste lisamiseks sisene muutmisrežiimi.'}
               </p>
             </div>
-            <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
-              <button
-                type="button"
-                onClick={onGoToMeetings}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-sm transition-colors cursor-pointer"
-              >
-                <CalendarDays className="w-4 h-4" />
-                <span>Loo üldkoosolek</span>
-              </button>
-              <button
-                type="button"
-                onClick={onOpenImportModal}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#132242] hover:bg-[#1a2e57] text-amber-200 border border-amber-400/30 font-semibold text-sm transition-colors cursor-pointer"
-              >
-                <Upload className="w-4 h-4" />
-                <span>Impordi Excelist (.xlsx)</span>
-              </button>
-              <button
-                type="button"
-                onClick={onGoToPlayers}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-700 font-semibold text-sm transition-colors cursor-pointer"
-              >
-                <Users className="w-4 h-4" />
-                <span>Lisa mängija</span>
-              </button>
-            </div>
+            {canEdit ? (
+              <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={onGoToMeetings}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-sm transition-colors cursor-pointer"
+                >
+                  <CalendarDays className="w-4 h-4" />
+                  <span>Loo üldkoosolek</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenImportModal}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#132242] hover:bg-[#1a2e57] text-amber-200 border border-amber-400/30 font-semibold text-sm transition-colors cursor-pointer"
+                >
+                  <Upload className="w-4 h-4" />
+                  <span>Impordi Excelist (.xlsx)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onGoToPlayers}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-700 font-semibold text-sm transition-colors cursor-pointer"
+                >
+                  <Users className="w-4 h-4" />
+                  <span>Lisa mängija</span>
+                </button>
+              </div>
+            ) : (
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={onOpenEditLogin}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-sm transition-colors cursor-pointer"
+                >
+                  <KeyRound className="w-4 h-4" />
+                  <span>Sisene muutmisrežiimi</span>
+                </button>
+              </div>
+            )}
           </div>
         ) : filteredEntries.length === 0 ? (
           <div className="p-10 text-center text-sm text-slate-400">

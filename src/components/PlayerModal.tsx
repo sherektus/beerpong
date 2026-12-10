@@ -18,6 +18,7 @@ import { PlacementBadge, RankBadge } from './PlacementBadge'
 interface PlayerModalProps {
   season: string
   seasonScoring: ScoringConfig
+  canEdit: boolean
   player: Player | null
   stats: LeaderboardEntry | null
   meetings: Meeting[]
@@ -30,6 +31,7 @@ interface PlayerModalProps {
 export function PlayerModal({
   season,
   seasonScoring,
+  canEdit,
   player,
   stats,
   meetings,
@@ -139,14 +141,16 @@ export function PlayerModal({
                     >
                       {player.name}
                     </h2>
-                    <button
-                      type="button"
-                      onClick={() => setIsEditingName(true)}
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-amber-300 hover:bg-slate-800/80 transition-colors cursor-pointer"
-                      title="Muuda mängija nime"
-                    >
-                      <Edit3 className="w-4 h-4" />
-                    </button>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() => setIsEditingName(true)}
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-amber-300 hover:bg-slate-800/80 transition-colors cursor-pointer"
+                        title="Muuda mängija nime"
+                      >
+                        <Edit3 className="w-4 h-4" />
+                      </button>
+                    )}
                   </div>
                   <p className="text-xs sm:text-sm text-slate-400 mt-0.5">
                     {season} •{' '}
@@ -289,14 +293,18 @@ export function PlayerModal({
 
         {/* Jalus */}
         <div className="flex items-center justify-between gap-3 px-5 sm:px-6 py-4 bg-[#080f1f] border-t border-slate-800/80">
-          <button
-            type="button"
-            onClick={() => onRequestDeletePlayer(player, stats.participations)}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold text-rose-400 hover:text-rose-300 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/25 transition-colors cursor-pointer"
-          >
-            <Trash2 className="w-4 h-4" />
-            <span>Kustuta mängija</span>
-          </button>
+          {canEdit ? (
+            <button
+              type="button"
+              onClick={() => onRequestDeletePlayer(player, stats.participations)}
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold text-rose-400 hover:text-rose-300 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/25 transition-colors cursor-pointer"
+            >
+              <Trash2 className="w-4 h-4" />
+              <span>Kustuta mängija</span>
+            </button>
+          ) : (
+            <span />
+          )}
 
           <button
             type="button"
