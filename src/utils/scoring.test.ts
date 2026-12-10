@@ -100,6 +100,31 @@ describe('Punktide arvutamine ja edetabeli järjestus', () => {
     expect(lb.map((e) => e.rank)).toEqual([1, 2, 3, 4])
   })
 
+  it('paneb täpselt võrdsete näitajatega mängijad tähestiku järgi järjestikustele kohtadele (1., 2., 3.)', () => {
+    const tiedPlayers: Player[] = [
+      { id: 'a', name: 'Voldemar Nuut', createdAt: '2026-09-01T10:00:00Z' },
+      { id: 'b', name: 'Rene Nääs', createdAt: '2026-09-01T10:00:00Z' },
+      { id: 'c', name: 'Ats Heinvere', createdAt: '2026-09-01T10:00:00Z' },
+    ]
+    const meetings: Meeting[] = [
+      {
+        id: 'm1',
+        name: 'ÜK 1',
+        date: '2026-09-24',
+        createdAt: '2026-09-24T18:00:00Z',
+        results: [
+          { playerId: 'a', placement: 'first' },
+          { playerId: 'b', placement: 'first' },
+          { playerId: 'c', placement: 'first' },
+        ],
+      },
+    ]
+
+    const lb = calculateLeaderboard(tiedPlayers, meetings)
+    expect(lb.map((e) => e.name)).toEqual(['Ats Heinvere', 'Rene Nääs', 'Voldemar Nuut'])
+    expect(lb.map((e) => e.rank)).toEqual([1, 2, 3])
+  })
+
   it('välistab topeltpunktid, kui sama mängija esineb koosolekul ekslikult kaks korda', () => {
     const meetings: Meeting[] = [
       {

@@ -126,25 +126,11 @@ export function calculateLeaderboard(
 
   rawEntries.sort(compareLeaderboardEntries)
 
-  // Standardne spordiedetabeli järjekorranumber (võrdsete näitajate korral jagatud koht)
-  const ranked: LeaderboardEntry[] = []
-  for (let i = 0; i < rawEntries.length; i++) {
-    const current = rawEntries[i]
-    const prev = i > 0 ? ranked[i - 1] : null
-    const isTied =
-      prev !== null &&
-      prev.totalPoints === current.totalPoints &&
-      prev.firstPlaces === current.firstPlaces &&
-      prev.secondPlaces === current.secondPlaces &&
-      prev.thirdPlaces === current.thirdPlaces
-
-    ranked.push({
-      ...current,
-      rank: isTied && prev ? prev.rank : i + 1,
-    })
-  }
-
-  return ranked
+  // Iga mängija saab unikaalse koha (viigi korral tähestikulises järjekorras)
+  return rawEntries.map((entry, index) => ({
+    ...entry,
+    rank: index + 1,
+  }))
 }
 
 export function getPlayerMeetingHistory(
