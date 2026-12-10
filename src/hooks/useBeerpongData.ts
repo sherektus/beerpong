@@ -18,11 +18,9 @@ import {
   fetchPublicCloudSeasonData,
   listPublicCloudSeasons,
   loadStoredActiveSeason,
-  loadStoredPasscode,
   renameCloudSeason,
   saveCloudSeasonData,
   storeActiveSeason,
-  storePasscode,
   verifyCloudPasscode,
 } from '../utils/cloud'
 import {
@@ -65,7 +63,6 @@ export function useBeerpongData(options: UseBeerpongDataOptions = {}) {
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null)
 
   const passcodeRef = useRef<string | null>(null)
-  const rememberRef = useRef<boolean>(true)
   const activeSeasonRef = useRef<string>(activeSeason)
   const dataRef = useRef<AppData>(data)
   const revisionRef = useRef<number>(1)
@@ -135,14 +132,12 @@ export function useBeerpongData(options: UseBeerpongDataOptions = {}) {
   )
 
   const unlockEditMode = useCallback(
-    async (passcode: string, remember: boolean): Promise<boolean> => {
+    async (passcode: string): Promise<boolean> => {
       setIsAuthSubmitting(true)
       setAuthError(null)
       try {
         await verifyCloudPasscode(passcode)
         passcodeRef.current = passcode
-        rememberRef.current = remember
-        storePasscode(passcode, remember)
         setCanEdit(true)
         await loadPublicSeasonAndList(activeSeasonRef.current)
         return true
@@ -168,9 +163,10 @@ export function useBeerpongData(options: UseBeerpongDataOptions = {}) {
     setAuthError(null)
   }, [])
 
-  // Lae avalikud andmed kohe lehe avamisel + kontrolli taustal meeldejäetud muutmiskoodi
+  // Alusta alati vaikimisi vaatamisrežiimis (eemalda ka vanad salvestatud koodid)
   useEffect(() => {
     let active = true
+    clearStoredPasscode()
 
     const init = async () => {
       try {
@@ -185,22 +181,6 @@ export function useBeerpongData(options: UseBeerpongDataOptions = {}) {
         )
       } finally {
         if (active) setIsInitialLoading(false)
-      }
-
-      const stored = loadStoredPasscode()
-      if (!stored || !active) return
-
-      try {
-        await verifyCloudPasscode(stored.passcode)
-        if (!active) return
-        passcodeRef.current = stored.passcode
-        rememberRef.current = stored.remember
-        setCanEdit(true)
-      } catch (err) {
-        if (!active) return
-        if (err instanceof CloudAuthError) {
-          clearStoredPasscode()
-        }
       }
     }
 
@@ -531,7 +511,6 @@ export function useBeerpongData(options: UseBeerpongDataOptions = {}) {
       try {
         await changeCloudPasscode(currentPasscode, newPasscode)
         passcodeRef.current = newPasscode
-        storePasscode(newPasscode, rememberRef.current)
         return { ok: true }
       } catch (err) {
         return {

@@ -13,7 +13,7 @@ interface PasscodeModalProps {
   isOpen: boolean
   isSubmitting: boolean
   error: string | null
-  onSubmit: (passcode: string, remember: boolean) => Promise<boolean>
+  onSubmit: (passcode: string) => Promise<boolean>
   onClose: () => void
 }
 
@@ -26,7 +26,6 @@ export function PasscodeGate({
 }: PasscodeModalProps) {
   const [passcode, setPasscode] = useState('')
   const [showPasscode, setShowPasscode] = useState(false)
-  const [remember, setRemember] = useState(true)
 
   useEffect(() => {
     if (!isOpen) {
@@ -49,7 +48,7 @@ export function PasscodeGate({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!passcode.trim() || isSubmitting) return
-    const ok = await onSubmit(passcode, remember)
+    const ok = await onSubmit(passcode)
     if (ok) {
       setPasscode('')
       onClose()
@@ -125,18 +124,6 @@ export function PasscodeGate({
               </button>
             </div>
           </div>
-
-          <label className="flex items-center gap-2.5 cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={remember}
-              onChange={(e) => setRemember(e.target.checked)}
-              className="w-4 h-4 rounded accent-amber-400 cursor-pointer"
-            />
-            <span className="text-xs sm:text-sm text-slate-300">
-              Jäta muutmiskood selles seadmes meelde
-            </span>
-          </label>
 
           {error && (
             <div

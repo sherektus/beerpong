@@ -711,8 +711,8 @@ export default function App() {
         isOpen={isEditLoginOpen}
         isSubmitting={isAuthSubmitting}
         error={authError}
-        onSubmit={async (code, remember) => {
-          const ok = await unlockEditMode(code, remember)
+        onSubmit={async (code) => {
+          const ok = await unlockEditMode(code)
           if (ok) {
             notify('success', 'Muutmisrežiim avatud!')
           }
