@@ -1,4 +1,5 @@
 import {
+  AlertCircle,
   CalendarDays,
   Check,
   Edit3,
@@ -14,7 +15,13 @@ import {
 import { useEffect, useState } from 'react'
 import type { ScoringConfig, SeasonSummary } from '../types'
 import { DEFAULT_GAME_NAME, DEFAULT_SCORING } from '../utils/scoring'
-import { GameScoringEditor } from './GameScoringEditor'
+import {
+  GameScoringEditor,
+  type GameScoringFieldErrors,
+  type ScoringDraft,
+  scoringToDraft,
+  validateGameAndScoringForm,
+} from './GameScoringEditor'
 
 interface SeasonModalProps {
   isOpen: boolean
@@ -61,13 +68,19 @@ export function SeasonModal({
 
   // Aktiivse hooaja mängu ja punktisüsteemi muutmine
   const [settingsGameName, setSettingsGameName] = useState(activeGameName)
-  const [settingsScoring, setSettingsScoring] = useState<ScoringConfig>(activeScoring)
+  const [settingsScoringDraft, setSettingsScoringDraft] = useState<ScoringDraft>(() =>
+    scoringToDraft(activeScoring),
+  )
+  const [settingsFieldErrors, setSettingsFieldErrors] = useState<GameScoringFieldErrors>({})
   const [settingsError, setSettingsError] = useState<string | null>(null)
 
   // Uue hooaja / ürituse loomine
   const [newSeasonName, setNewSeasonName] = useState('')
   const [newGameName, setNewGameName] = useState(DEFAULT_GAME_NAME)
-  const [newScoring, setNewScoring] = useState<ScoringConfig>({ ...DEFAULT_SCORING })
+  const [newScoringDraft, setNewScoringDraft] = useState<ScoringDraft>(() =>
+    scoringToDraft(DEFAULT_SCORING),
+  )
+  const [createFieldErrors, setCreateFieldErrors] = useState<GameScoringFieldErrors>({})
   const [createError, setCreateError] = useState<string | null>(null)
   const [isCreating, setIsCreating] = useState(false)
 
@@ -81,12 +94,14 @@ export function SeasonModal({
     if (isOpen) {
       setTab(initialTab)
       setSettingsGameName(activeGameName)
-      setSettingsScoring({ ...activeScoring })
+      setSettingsScoringDraft(scoringToDraft(activeScoring))
+      setSettingsFieldErrors({})
       setSettingsError(null)
     } else {
       setNewSeasonName('')
       setNewGameName(DEFAULT_GAME_NAME)
-      setNewScoring({ ...DEFAULT_SCORING })
+      setNewScoringDraft(scoringToDraft(DEFAULT_SCORING))
+      setCreateFieldErrors({})
       setCreateError(null)
       setEditingSeason(null)
       setEditDraft('')
@@ -107,21 +122,43 @@ export function SeasonModal({
 
   const handleSaveSettings = (e: React.FormEvent) => {
     e.preventDefault()
-    const res = onUpdateSeasonSettings(settingsGameName, settingsScoring)
+    const validation = validateGameAndScoringForm({
+      gameName: settingsGameName,
+      scoringDraft: settingsScoringDraft,
+    })
+    if (!validation.ok || !validation.scoring) {
+      setSettingsFieldErrors(validation.fieldErrors)
+      setSettingsError(validation.errorMessage)
+      return
+    }
+    const res = onUpdateSeasonSettings(settingsGameName, validation.scoring)
     if (!res.ok) {
       setSettingsError(res.error ?? 'Seadete salvestamine ebaõnnestus.')
       return
     }
+    setSettingsFieldErrors({})
     setSettingsError(null)
     onClose()
   }
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!newSeasonName.trim() || isCreating) return
+    if (isCreating) return
+    const validation = validateGameAndScoringForm({
+      requireSeasonName: true,
+      seasonName: newSeasonName,
+      gameName: newGameName,
+      scoringDraft: newScoringDraft,
+    })
+    if (!validation.ok || !validation.scoring) {
+      setCreateFieldErrors(validation.fieldErrors)
+      setCreateError(validation.errorMessage)
+      return
+    }
+    setCreateFieldErrors({})
     setCreateError(null)
     setIsCreating(true)
-    const res = await onCreateSeason(newSeasonName, newGameName, newScoring)
+    const res = await onCreateSeason(newSeasonName, newGameName, validation.scoring)
     setIsCreating(false)
     if (!res.ok) {
       setCreateError(res.error ?? 'Loomine ebaõnnestus.')
@@ -389,16 +426,36 @@ export function SeasonModal({
 
               <GameScoringEditor
                 gameName={settingsGameName}
-                scoring={settingsScoring}
+                scoringDraft={settingsScoringDraft}
+                fieldErrors={settingsFieldErrors}
                 onChangeGameName={(v) => {
                   setSettingsGameName(v)
+                  if (settingsFieldErrors.gameName) {
+                    setSettingsFieldErrors((prev) => ({ ...prev, gameName: false }))
+                  }
                   if (settingsError) setSettingsError(null)
                 }}
-                onChangeScoring={setSettingsScoring}
+                onChangeScoringDraft={(next) => {
+                  setSettingsScoringDraft(next)
+                  setSettingsFieldErrors((prev) => ({
+                    ...prev,
+                    first: false,
+                    second: false,
+                    third: false,
+                    participated: false,
+                  }))
+                  if (settingsError) setSettingsError(null)
+                }}
               />
 
               {settingsError && (
-                <p className="text-xs font-semibold text-rose-400">{settingsError}</p>
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 p-3 rounded-xl bg-rose-500/12 border border-rose-500/40 text-xs font-semibold text-rose-200"
+                >
+                  <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                  <span>{settingsError}</span>
+                </div>
               )}
 
               <button
@@ -426,29 +483,59 @@ export function SeasonModal({
                   value={newSeasonName}
                   onChange={(e) => {
                     setNewSeasonName(e.target.value)
+                    if (createFieldErrors.seasonName) {
+                      setCreateFieldErrors((prev) => ({ ...prev, seasonName: false }))
+                    }
                     if (createError) setCreateError(null)
                   }}
                   placeholder="Nt. 2027/2028, Mälumängu sari, Suvepäevad..."
                   disabled={isCreating}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#050b16] border border-slate-700/80 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
+                  className={`w-full px-3.5 py-2.5 rounded-xl bg-[#050b16] border text-sm text-white placeholder:text-slate-500 focus:outline-none ${
+                    createFieldErrors.seasonName
+                      ? 'border-rose-500 focus:border-rose-400 ring-1 ring-rose-500/40'
+                      : 'border-slate-700/80 focus:border-amber-400'
+                  }`}
                 />
               </div>
 
               <GameScoringEditor
                 gameName={newGameName}
-                scoring={newScoring}
-                onChangeGameName={setNewGameName}
-                onChangeScoring={setNewScoring}
+                scoringDraft={newScoringDraft}
+                fieldErrors={createFieldErrors}
+                onChangeGameName={(v) => {
+                  setNewGameName(v)
+                  if (createFieldErrors.gameName) {
+                    setCreateFieldErrors((prev) => ({ ...prev, gameName: false }))
+                  }
+                  if (createError) setCreateError(null)
+                }}
+                onChangeScoringDraft={(next) => {
+                  setNewScoringDraft(next)
+                  setCreateFieldErrors((prev) => ({
+                    ...prev,
+                    first: false,
+                    second: false,
+                    third: false,
+                    participated: false,
+                  }))
+                  if (createError) setCreateError(null)
+                }}
                 compact
               />
 
               {createError && (
-                <p className="text-xs font-semibold text-rose-400">{createError}</p>
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 p-3 rounded-xl bg-rose-500/12 border border-rose-500/40 text-xs font-semibold text-rose-200"
+                >
+                  <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                  <span>{createError}</span>
+                </div>
               )}
 
               <button
                 type="submit"
-                disabled={!newSeasonName.trim() || isCreating}
+                disabled={isCreating}
                 className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 disabled:opacity-50 text-slate-950 font-extrabold text-sm transition-all cursor-pointer"
               >
                 {isCreating ? (

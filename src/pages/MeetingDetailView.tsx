@@ -14,7 +14,13 @@ import {
   X,
 } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
-import { GameScoringEditor } from '../components/GameScoringEditor'
+import {
+  GameScoringEditor,
+  type GameScoringFieldErrors,
+  type ScoringDraft,
+  scoringToDraft,
+  validateGameAndScoringForm,
+} from '../components/GameScoringEditor'
 import { PlacementBadge } from '../components/PlacementBadge'
 import type { Meeting, Placement, Player, ScoringConfig } from '../types'
 import {
@@ -97,7 +103,10 @@ export function MeetingDetailView({
   const [editMeetingDate, setEditMeetingDate] = useState(meeting.date)
   const [editUseCustomGame, setEditUseCustomGame] = useState(hasCustomSettings)
   const [editGameName, setEditGameName] = useState(effectiveGameName)
-  const [editScoring, setEditScoring] = useState<ScoringConfig>({ ...effectiveScoring })
+  const [editScoringDraft, setEditScoringDraft] = useState<ScoringDraft>(() =>
+    scoringToDraft(effectiveScoring),
+  )
+  const [editFieldErrors, setEditFieldErrors] = useState<GameScoringFieldErrors>({})
   const [meetingEditError, setMeetingEditError] = useState<string | null>(null)
 
   // Tulemuste lisamise režiim
@@ -156,17 +165,47 @@ export function MeetingDetailView({
 
   const handleSaveMeetingEdit = (e: React.FormEvent) => {
     e.preventDefault()
+    const missingBase: string[] = []
+    if (!editMeetingName.trim()) missingBase.push('Üldkoosoleku nimi või number')
+    if (!editMeetingDate) missingBase.push('Kuupäev')
+
+    let validatedScoring: ScoringConfig | undefined
+    let nextErrors: GameScoringFieldErrors = {}
+    if (editUseCustomGame) {
+      const validation = validateGameAndScoringForm({
+        gameName: editGameName,
+        scoringDraft: editScoringDraft,
+      })
+      nextErrors = validation.fieldErrors
+      if (!validation.ok) {
+        missingBase.push(...validation.missingLabels)
+      } else {
+        validatedScoring = validation.scoring
+      }
+    }
+
+    if (missingBase.length > 0) {
+      setEditFieldErrors(nextErrors)
+      const prefix =
+        missingBase.length === 1
+          ? 'Palun täida puuduv lahter: '
+          : 'Palun täida puuduvad lahtrid: '
+      setMeetingEditError(`${prefix}${missingBase.join(', ')}.`)
+      return
+    }
+
     const res = onUpdateMeeting(
       meeting.id,
       editMeetingName,
       editMeetingDate,
       editUseCustomGame ? editGameName : undefined,
-      editUseCustomGame ? editScoring : undefined,
+      editUseCustomGame ? validatedScoring : undefined,
     )
     if (!res.ok) {
       setMeetingEditError(res.error ?? 'Muutmine ebaõnnestus.')
       return
     }
+    setEditFieldErrors({})
     setMeetingEditError(null)
     setIsEditingMeeting(false)
   }
@@ -321,9 +360,26 @@ export function MeetingDetailView({
                 <div className="p-4 rounded-xl bg-[#070e1d] border border-amber-400/25">
                   <GameScoringEditor
                     gameName={editGameName}
-                    scoring={editScoring}
-                    onChangeGameName={setEditGameName}
-                    onChangeScoring={setEditScoring}
+                    scoringDraft={editScoringDraft}
+                    fieldErrors={editFieldErrors}
+                    onChangeGameName={(v) => {
+                      setEditGameName(v)
+                      if (editFieldErrors.gameName) {
+                        setEditFieldErrors((prev) => ({ ...prev, gameName: false }))
+                      }
+                      if (meetingEditError) setMeetingEditError(null)
+                    }}
+                    onChangeScoringDraft={(next) => {
+                      setEditScoringDraft(next)
+                      setEditFieldErrors((prev) => ({
+                        ...prev,
+                        first: false,
+                        second: false,
+                        third: false,
+                        participated: false,
+                      }))
+                      if (meetingEditError) setMeetingEditError(null)
+                    }}
                     compact
                   />
                 </div>
@@ -349,7 +405,8 @@ export function MeetingDetailView({
                   setEditMeetingDate(meeting.date)
                   setEditUseCustomGame(hasCustomSettings)
                   setEditGameName(effectiveGameName)
-                  setEditScoring({ ...effectiveScoring })
+                  setEditScoringDraft(scoringToDraft(effectiveScoring))
+                  setEditFieldErrors({})
                   setMeetingEditError(null)
                 }}
                 className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-sm cursor-pointer"
@@ -399,7 +456,8 @@ export function MeetingDetailView({
                   setEditMeetingDate(meeting.date)
                   setEditUseCustomGame(hasCustomSettings)
                   setEditGameName(effectiveGameName)
-                  setEditScoring({ ...effectiveScoring })
+                  setEditScoringDraft(scoringToDraft(effectiveScoring))
+                  setEditFieldErrors({})
                   setIsEditingMeeting(true)
                 }}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#132242] hover:bg-[#1a2f59] text-slate-200 border border-slate-700 text-xs sm:text-sm font-semibold transition-colors cursor-pointer"

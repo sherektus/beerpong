@@ -12,7 +12,13 @@ import {
   X,
 } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { GameScoringEditor } from '../components/GameScoringEditor'
+import {
+  GameScoringEditor,
+  type GameScoringFieldErrors,
+  type ScoringDraft,
+  scoringToDraft,
+  validateGameAndScoringForm,
+} from '../components/GameScoringEditor'
 import { PlacementBadge } from '../components/PlacementBadge'
 import type { Meeting, Placement, Player, ScoringConfig } from '../types'
 import {
@@ -88,7 +94,10 @@ export function MeetingsPage({
   const [date, setDate] = useState(getTodayIsoDate())
   const [useCustomGame, setUseCustomGame] = useState(false)
   const [customGameName, setCustomGameName] = useState(seasonGameName)
-  const [customScoring, setCustomScoring] = useState<ScoringConfig>({ ...seasonScoring })
+  const [customScoringDraft, setCustomScoringDraft] = useState<ScoringDraft>(() =>
+    scoringToDraft(seasonScoring),
+  )
+  const [customFieldErrors, setCustomFieldErrors] = useState<GameScoringFieldErrors>({})
   const [formError, setFormError] = useState<string | null>(null)
 
   // Kiirmuutmine kaardil
@@ -97,7 +106,10 @@ export function MeetingsPage({
   const [editDate, setEditDate] = useState('')
   const [editUseCustom, setEditUseCustom] = useState(false)
   const [editGameName, setEditGameName] = useState(seasonGameName)
-  const [editScoring, setEditScoring] = useState<ScoringConfig>({ ...seasonScoring })
+  const [editScoringDraft, setEditScoringDraft] = useState<ScoringDraft>(() =>
+    scoringToDraft(seasonScoring),
+  )
+  const [editFieldErrors, setEditFieldErrors] = useState<GameScoringFieldErrors>({})
   const [editError, setEditError] = useState<string | null>(null)
 
   const playerMap = useMemo(() => new Map(players.map((p) => [p.id, p])), [players])
@@ -134,11 +146,40 @@ export function MeetingsPage({
 
   const handleCreateMeeting = (e: React.FormEvent) => {
     e.preventDefault()
+    const missingBase: string[] = []
+    if (!name.trim()) missingBase.push('Üldkoosoleku nimi või number')
+    if (!date) missingBase.push('Kuupäev')
+
+    let validatedScoring: ScoringConfig | undefined
+    let nextErrors: GameScoringFieldErrors = {}
+    if (useCustomGame) {
+      const validation = validateGameAndScoringForm({
+        gameName: customGameName,
+        scoringDraft: customScoringDraft,
+      })
+      nextErrors = validation.fieldErrors
+      if (!validation.ok) {
+        missingBase.push(...validation.missingLabels)
+      } else {
+        validatedScoring = validation.scoring
+      }
+    }
+
+    if (missingBase.length > 0) {
+      setCustomFieldErrors(nextErrors)
+      const prefix =
+        missingBase.length === 1
+          ? 'Palun täida puuduv lahter: '
+          : 'Palun täida puuduvad lahtrid: '
+      setFormError(`${prefix}${missingBase.join(', ')}.`)
+      return
+    }
+
     const res = onAddMeeting(
       name,
       date,
       useCustomGame ? customGameName : undefined,
-      useCustomGame ? customScoring : undefined,
+      useCustomGame ? validatedScoring : undefined,
     )
     if (!res.ok) {
       setFormError(res.error ?? 'Üldkoosoleku loomine ebaõnnestus.')
@@ -147,7 +188,8 @@ export function MeetingsPage({
     setName('')
     setUseCustomGame(false)
     setCustomGameName(seasonGameName)
-    setCustomScoring({ ...seasonScoring })
+    setCustomScoringDraft(scoringToDraft(seasonScoring))
+    setCustomFieldErrors({})
     setFormError(null)
     // Avab kohe loodud koosoleku, et saaks mugavalt tulemusi sisestada
     if (res.data) {
@@ -156,18 +198,48 @@ export function MeetingsPage({
   }
 
   const handleSaveCardEdit = (meetingId: string) => {
+    const missingBase: string[] = []
+    if (!editName.trim()) missingBase.push('Üldkoosoleku nimi või number')
+    if (!editDate) missingBase.push('Kuupäev')
+
+    let validatedScoring: ScoringConfig | undefined
+    let nextErrors: GameScoringFieldErrors = {}
+    if (editUseCustom) {
+      const validation = validateGameAndScoringForm({
+        gameName: editGameName,
+        scoringDraft: editScoringDraft,
+      })
+      nextErrors = validation.fieldErrors
+      if (!validation.ok) {
+        missingBase.push(...validation.missingLabels)
+      } else {
+        validatedScoring = validation.scoring
+      }
+    }
+
+    if (missingBase.length > 0) {
+      setEditFieldErrors(nextErrors)
+      const prefix =
+        missingBase.length === 1
+          ? 'Palun täida puuduv lahter: '
+          : 'Palun täida puuduvad lahtrid: '
+      setEditError(`${prefix}${missingBase.join(', ')}.`)
+      return
+    }
+
     const res = onUpdateMeeting(
       meetingId,
       editName,
       editDate,
       editUseCustom ? editGameName : undefined,
-      editUseCustom ? editScoring : undefined,
+      editUseCustom ? validatedScoring : undefined,
     )
     if (!res.ok) {
       setEditError(res.error ?? 'Muutmine ebaõnnestus.')
       return
     }
     setEditingMeetingId(null)
+    setEditFieldErrors({})
     setEditError(null)
   }
 
@@ -238,7 +310,8 @@ export function MeetingsPage({
                   const next = !prev
                   if (next) {
                     setCustomGameName(seasonGameName)
-                    setCustomScoring({ ...seasonScoring })
+                    setCustomScoringDraft(scoringToDraft(seasonScoring))
+                    setCustomFieldErrors({})
                   }
                   return next
                 })
@@ -257,9 +330,26 @@ export function MeetingsPage({
               <div className="p-4 rounded-xl bg-[#070e1d] border border-amber-400/25">
                 <GameScoringEditor
                   gameName={customGameName}
-                  scoring={customScoring}
-                  onChangeGameName={setCustomGameName}
-                  onChangeScoring={setCustomScoring}
+                  scoringDraft={customScoringDraft}
+                  fieldErrors={customFieldErrors}
+                  onChangeGameName={(v) => {
+                    setCustomGameName(v)
+                    if (customFieldErrors.gameName) {
+                      setCustomFieldErrors((prev) => ({ ...prev, gameName: false }))
+                    }
+                    if (formError) setFormError(null)
+                  }}
+                  onChangeScoringDraft={(next) => {
+                    setCustomScoringDraft(next)
+                    setCustomFieldErrors((prev) => ({
+                      ...prev,
+                      first: false,
+                      second: false,
+                      third: false,
+                      participated: false,
+                    }))
+                    if (formError) setFormError(null)
+                  }}
                   compact
                 />
               </div>
@@ -341,9 +431,26 @@ export function MeetingsPage({
                       <div className="p-3.5 rounded-xl bg-[#070e1d] border border-amber-400/25">
                         <GameScoringEditor
                           gameName={editGameName}
-                          scoring={editScoring}
-                          onChangeGameName={setEditGameName}
-                          onChangeScoring={setEditScoring}
+                          scoringDraft={editScoringDraft}
+                          fieldErrors={editFieldErrors}
+                          onChangeGameName={(v) => {
+                            setEditGameName(v)
+                            if (editFieldErrors.gameName) {
+                              setEditFieldErrors((prev) => ({ ...prev, gameName: false }))
+                            }
+                            if (editError) setEditError(null)
+                          }}
+                          onChangeScoringDraft={(next) => {
+                            setEditScoringDraft(next)
+                            setEditFieldErrors((prev) => ({
+                              ...prev,
+                              first: false,
+                              second: false,
+                              third: false,
+                              participated: false,
+                            }))
+                            if (editError) setEditError(null)
+                          }}
                           compact
                         />
                       </div>
@@ -434,7 +541,8 @@ export function MeetingsPage({
                             setEditDate(meeting.date)
                             setEditUseCustom(hasCustomMeta)
                             setEditGameName(meetingGameName)
-                            setEditScoring({ ...meetingScoring })
+                            setEditScoringDraft(scoringToDraft(meetingScoring))
+                            setEditFieldErrors({})
                             setEditError(null)
                           }}
                           className="p-2 rounded-xl text-slate-400 hover:text-sky-300 hover:bg-slate-800/80 transition-colors cursor-pointer"
