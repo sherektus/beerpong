@@ -18,9 +18,10 @@ import type {
   Meeting,
   Placement,
   Player,
+  ScoringConfig,
   SeasonSummary,
 } from './types'
-import { formatEstonianDate } from './utils/scoring'
+import { formatEstonianDate, formatHeaderGameTitle } from './utils/scoring'
 
 interface ConfirmState {
   title: string
@@ -64,6 +65,7 @@ export default function App() {
     createSeason,
     renameSeason,
     deleteSeason,
+    updateSeasonSettings,
     updatePasscode,
     addPlayer,
     renamePlayer,
@@ -98,6 +100,7 @@ export default function App() {
   const [selectedMeetingId, setSelectedMeetingId] = useState<string | null>(null)
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null)
   const [isSeasonModalOpen, setIsSeasonModalOpen] = useState(false)
+  const [seasonModalTab, setSeasonModalTab] = useState<'list' | 'settings' | 'create'>('list')
   const [isGuideModalOpen, setIsGuideModalOpen] = useState(false)
   const [isDataModalOpen, setIsDataModalOpen] = useState(false)
   const [dataModalSection, setDataModalSection] = useState<
@@ -139,17 +142,33 @@ export default function App() {
     [notify, switchSeason],
   )
 
+  const openSeasonModal = useCallback((tab: 'list' | 'settings' | 'create' = 'list') => {
+    setSeasonModalTab(tab)
+    setIsSeasonModalOpen(true)
+  }, [])
+
   const handleCreateSeason = useCallback(
-    async (name: string) => {
-      const res = await createSeason(name)
+    async (name: string, gameName: string, scoring: ScoringConfig) => {
+      const res = await createSeason(name, gameName, scoring)
       if (res.ok && res.data) {
         setSelectedMeetingId(null)
         setSelectedPlayerId(null)
-        notify('success', `Loodi uus hooaeg / üritus: „${res.data}“.`)
+        notify('success', `Loodi uus punktitabel: „${res.data}“ (${gameName}).`)
       }
       return res
     },
     [createSeason, notify],
+  )
+
+  const handleUpdateSeasonSettings = useCallback(
+    (gameName: string, scoring: ScoringConfig) => {
+      const res = updateSeasonSettings(gameName, scoring)
+      if (res.ok) {
+        notify('success', `Mäng (${gameName}) ja punktisüsteem salvestati.`)
+      }
+      return res
+    },
+    [notify, updateSeasonSettings],
   )
 
   const handleRenameSeason = useCallback(
@@ -295,8 +314,8 @@ export default function App() {
   )
 
   const handleAddMeeting = useCallback(
-    (name: string, date: string) => {
-      const res = addMeeting(name, date)
+    (name: string, date: string, customGameName?: string, customScoring?: ScoringConfig) => {
+      const res = addMeeting(name, date, customGameName, customScoring)
       if (res.ok && res.data) {
         notify('success', `Üldkoosolek „${res.data.name}“ loodi edukalt.`)
       }
@@ -306,8 +325,14 @@ export default function App() {
   )
 
   const handleUpdateMeeting = useCallback(
-    (meetingId: string, name: string, date: string) => {
-      const res = updateMeeting(meetingId, name, date)
+    (
+      meetingId: string,
+      name: string,
+      date: string,
+      customGameName?: string,
+      customScoring?: ScoringConfig,
+    ) => {
+      const res = updateMeeting(meetingId, name, date, customGameName, customScoring)
       if (res.ok) {
         notify('success', 'Üldkoosoleku andmed uuendati.')
       }
@@ -480,10 +505,11 @@ export default function App() {
       <Navbar
         activeTab={activeTab}
         activeSeason={activeSeason}
+        activeGameName={data.gameName}
         seasonsCount={seasons.length}
         isSwitchingSeason={isSwitchingSeason}
         onSelectTab={handleSelectTab}
-        onOpenSeasonModal={() => setIsSeasonModalOpen(true)}
+        onOpenSeasonModal={() => openSeasonModal('list')}
         onOpenGuideModal={() => setIsGuideModalOpen(true)}
         onOpenDataModal={() => {
           setDataModalSection('import')
@@ -502,10 +528,12 @@ export default function App() {
         {activeTab === 'leaderboard' && (
           <LeaderboardPage
             season={activeSeason}
+            gameName={data.gameName}
+            scoring={data.scoring}
             leaderboard={leaderboard}
             meetings={data.meetings}
             onSelectPlayer={setSelectedPlayerId}
-            onOpenSeasonModal={() => setIsSeasonModalOpen(true)}
+            onOpenSeasonModal={openSeasonModal}
             onGoToMeetings={() => setActiveTab('meetings')}
             onGoToPlayers={() => setActiveTab('players')}
             onOpenImportModal={() => {
@@ -518,6 +546,8 @@ export default function App() {
 
         {activeTab === 'meetings' && (
           <MeetingsPage
+            seasonGameName={data.gameName}
+            seasonScoring={data.scoring}
             meetings={sortedMeetings}
             players={data.players}
             selectedMeetingId={selectedMeetingId}
@@ -552,7 +582,9 @@ export default function App() {
 
       <footer className="border-t border-slate-800/70 bg-[#050a14]/80 py-4 px-4 sm:px-6 mt-8">
         <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
-          <span>BEERPONGI {activeSeason} – ÜLDKOOSOLEKUTE PUNKTITABEL</span>
+          <span>
+            {formatHeaderGameTitle(data.gameName)} {activeSeason} – ÜLDKOOSOLEKUTE PUNKTITABEL
+          </span>
           <span>Ühised andmed sünkroonitakse automaatselt pilveandmebaasi</span>
         </div>
       </footer>
@@ -561,25 +593,32 @@ export default function App() {
       <GuideModal
         isOpen={isGuideModalOpen}
         activeSeason={activeSeason}
+        activeGameName={data.gameName}
+        activeScoring={data.scoring}
         onClose={() => setIsGuideModalOpen(false)}
       />
 
       {/* Hooaegade ja ürituste valija / haldus */}
       <SeasonModal
         isOpen={isSeasonModalOpen}
+        initialTab={seasonModalTab}
         activeSeason={activeSeason}
+        activeGameName={data.gameName}
+        activeScoring={data.scoring}
         seasons={seasons}
         isBusy={isSwitchingSeason}
         onClose={() => setIsSeasonModalOpen(false)}
         onSwitchSeason={handleSwitchSeason}
         onCreateSeason={handleCreateSeason}
         onRenameSeason={handleRenameSeason}
+        onUpdateSeasonSettings={handleUpdateSeasonSettings}
         onRequestDeleteSeason={handleRequestDeleteSeason}
       />
 
       {/* Mängija personaalne statistika */}
       <PlayerModal
         season={activeSeason}
+        seasonScoring={data.scoring}
         player={selectedPlayer}
         stats={selectedPlayerStats}
         meetings={data.meetings}

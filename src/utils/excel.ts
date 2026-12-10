@@ -9,6 +9,7 @@ import type {
 import {
   calculateLeaderboard,
   formatEstonianDate,
+  getMeetingScoring,
   getPointsForPlacement,
   getTodayIsoDate,
   normalizePlayerName,
@@ -130,7 +131,7 @@ export function downloadLeaderboardExcel(entries: LeaderboardEntry[], season = '
 // --- Excel (.xlsx) eksport: kõik tulemused + edetabel + maatriks + koosolekud ---
 export function buildFullResultsWorkbook(data: AppData): XLSX.WorkBook {
   const wb = XLSX.utils.book_new()
-  const leaderboard = calculateLeaderboard(data.players, data.meetings)
+  const leaderboard = calculateLeaderboard(data.players, data.meetings, data.scoring)
   const meetingsAsc = sortMeetingsByDateAsc(data.meetings)
   const playerMap = new Map(data.players.map((p) => [p.id, p.name]))
 
@@ -169,6 +170,7 @@ export function buildFullResultsWorkbook(data: AppData): XLSX.WorkBook {
   // 2. Kõik tulemused (rida-realt – parim formaat tagasi importimiseks)
   const resultRows: Array<Record<string, string | number>> = []
   for (const meeting of meetingsAsc) {
+    const meetingScoring = getMeetingScoring(meeting, data.scoring)
     for (const res of meeting.results) {
       const playerName = playerMap.get(res.playerId)
       if (!playerName) continue
@@ -177,7 +179,7 @@ export function buildFullResultsWorkbook(data: AppData): XLSX.WorkBook {
         Kuupäev: meeting.date,
         Mängija: playerName,
         Tulemus: PLACEMENT_LABELS[res.placement],
-        Punktid: getPointsForPlacement(res.placement),
+        Punktid: getPointsForPlacement(res.placement, meetingScoring),
       })
     }
   }

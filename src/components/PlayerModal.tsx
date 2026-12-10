@@ -11,12 +11,13 @@ import {
   X,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import type { LeaderboardEntry, Meeting, Player } from '../types'
+import type { LeaderboardEntry, Meeting, Player, ScoringConfig } from '../types'
 import { formatEstonianDate, getPlayerMeetingHistory } from '../utils/scoring'
 import { PlacementBadge, RankBadge } from './PlacementBadge'
 
 interface PlayerModalProps {
   season: string
+  seasonScoring: ScoringConfig
   player: Player | null
   stats: LeaderboardEntry | null
   meetings: Meeting[]
@@ -28,6 +29,7 @@ interface PlayerModalProps {
 
 export function PlayerModal({
   season,
+  seasonScoring,
   player,
   stats,
   meetings,
@@ -59,7 +61,7 @@ export function PlayerModal({
 
   if (!player || !stats) return null
 
-  const history = getPlayerMeetingHistory(player.id, meetings)
+  const history = getPlayerMeetingHistory(player.id, meetings, seasonScoring)
   const podiumCount = stats.firstPlaces + stats.secondPlaces + stats.thirdPlaces
   const podiumRate =
     stats.participations > 0
@@ -269,6 +271,7 @@ export function PlayerModal({
                       </button>
                       <p className="text-xs text-slate-400 tabular-nums">
                         {formatEstonianDate(item.meetingDate)}
+                        {item.gameName ? ` • ${item.gameName}` : ''}
                       </p>
                     </div>
                     <div className="flex items-center gap-3 shrink-0">

@@ -3,9 +3,11 @@ import {
   CalendarDays,
   Download,
   FileSpreadsheet,
+  Gamepad2,
   Medal,
   Plus,
   Search,
+  SlidersHorizontal,
   Sparkles,
   Trophy,
   Upload,
@@ -13,15 +15,17 @@ import {
 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { RankBadge } from '../components/PlacementBadge'
-import type { LeaderboardEntry, Meeting } from '../types'
+import type { LeaderboardEntry, Meeting, ScoringConfig } from '../types'
 import { downloadLeaderboardCsv, downloadLeaderboardExcel } from '../utils/excel'
 
 interface LeaderboardPageProps {
   season: string
+  gameName: string
+  scoring: ScoringConfig
   leaderboard: LeaderboardEntry[]
   meetings: Meeting[]
   onSelectPlayer: (playerId: string) => void
-  onOpenSeasonModal: () => void
+  onOpenSeasonModal: (initialTab?: 'list' | 'settings' | 'create') => void
   onGoToMeetings: () => void
   onGoToPlayers: () => void
   onOpenImportModal: () => void
@@ -30,6 +34,8 @@ interface LeaderboardPageProps {
 
 export function LeaderboardPage({
   season,
+  gameName,
+  scoring,
   leaderboard,
   meetings,
   onSelectPlayer,
@@ -85,43 +91,62 @@ export function LeaderboardPage({
 
         <div className="relative flex flex-col lg:flex-row lg:items-center justify-between gap-5">
           <div className="space-y-2">
-            <button
-              type="button"
-              onClick={onOpenSeasonModal}
-              className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/12 hover:bg-amber-400/20 border border-amber-400/30 text-amber-300 text-xs font-bold tracking-wider uppercase transition-colors cursor-pointer"
-              title="Vaheta hooaega või üritust"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Hooaeg / üritus: {season}</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => onOpenSeasonModal('list')}
+                className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/12 hover:bg-amber-400/20 border border-amber-400/30 text-amber-300 text-xs font-bold tracking-wider uppercase transition-colors cursor-pointer"
+                title="Vaheta hooaega või üritust"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Hooaeg / üritus: {season}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenSeasonModal('settings')}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#132242] hover:bg-[#1a2e59] border border-slate-700/80 hover:border-amber-400/40 text-slate-200 hover:text-amber-200 text-xs font-semibold transition-colors cursor-pointer"
+                title="Muuda mängu ja punktisummasid"
+              >
+                <Gamepad2 className="w-3.5 h-3.5 text-amber-400" />
+                <span>{gameName}</span>
+                <SlidersHorizontal className="w-3 h-3 opacity-70" />
+              </button>
+            </div>
             <h1 className="font-[var(--font-display)] text-2xl sm:text-3xl md:text-4xl font-black tracking-tight text-white">
               Üldedetabel
             </h1>
             <p className="text-sm text-slate-300 max-w-xl">
-              Ülikooli üldkoosolekute beerpongi võistluste punktitabel. Punktid ja kohad arvutatakse
+              Ülikooli üldkoosolekute võistluste punktitabel. Punktid ja kohad arvutatakse
               automaatselt kõigi sisestatud võistluste põhjal.
             </p>
           </div>
 
-          {/* Punktisüsteemi kaart */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 shrink-0">
-            <div className="px-3.5 py-2.5 rounded-xl bg-amber-400/10 border border-amber-400/30 text-center">
+          {/* Punktisüsteemi kaart (klikitav muutmiseks) */}
+          <button
+            type="button"
+            onClick={() => onOpenSeasonModal('settings')}
+            title="Vajuta mängu ja punktisummade muutmiseks"
+            className="grid grid-cols-2 sm:grid-cols-4 gap-2 shrink-0 text-left group cursor-pointer"
+          >
+            <div className="px-3.5 py-2.5 rounded-xl bg-amber-400/10 group-hover:bg-amber-400/15 border border-amber-400/30 text-center transition-colors">
               <div className="text-[11px] font-semibold text-amber-200/90">1. koht</div>
-              <div className="text-lg font-black text-amber-300 tabular-nums">10 p</div>
+              <div className="text-lg font-black text-amber-300 tabular-nums">{scoring.first} p</div>
             </div>
-            <div className="px-3.5 py-2.5 rounded-xl bg-slate-300/10 border border-slate-300/25 text-center">
+            <div className="px-3.5 py-2.5 rounded-xl bg-slate-300/10 group-hover:bg-slate-300/15 border border-slate-300/25 text-center transition-colors">
               <div className="text-[11px] font-semibold text-slate-300">2. koht</div>
-              <div className="text-lg font-black text-slate-100 tabular-nums">7 p</div>
+              <div className="text-lg font-black text-slate-100 tabular-nums">{scoring.second} p</div>
             </div>
-            <div className="px-3.5 py-2.5 rounded-xl bg-orange-500/10 border border-orange-400/30 text-center">
+            <div className="px-3.5 py-2.5 rounded-xl bg-orange-500/10 group-hover:bg-orange-500/15 border border-orange-400/30 text-center transition-colors">
               <div className="text-[11px] font-semibold text-orange-200/90">3. koht</div>
-              <div className="text-lg font-black text-orange-300 tabular-nums">5 p</div>
+              <div className="text-lg font-black text-orange-300 tabular-nums">{scoring.third} p</div>
             </div>
-            <div className="px-3.5 py-2.5 rounded-xl bg-sky-500/10 border border-sky-400/25 text-center">
+            <div className="px-3.5 py-2.5 rounded-xl bg-sky-500/10 group-hover:bg-sky-500/15 border border-sky-400/25 text-center transition-colors">
               <div className="text-[11px] font-semibold text-sky-200/90">Osales</div>
-              <div className="text-lg font-black text-sky-300 tabular-nums">2 p</div>
+              <div className="text-lg font-black text-sky-300 tabular-nums">
+                {scoring.participated} p
+              </div>
             </div>
-          </div>
+          </button>
         </div>
       </section>
 

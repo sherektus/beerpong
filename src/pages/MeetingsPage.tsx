@@ -3,30 +3,48 @@ import {
   Check,
   ChevronRight,
   Edit3,
+  Gamepad2,
   Plus,
+  SlidersHorizontal,
   Trash2,
   Trophy,
   Users,
   X,
 } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import { GameScoringEditor } from '../components/GameScoringEditor'
 import { PlacementBadge } from '../components/PlacementBadge'
-import type { Meeting, Placement, Player } from '../types'
+import type { Meeting, Placement, Player, ScoringConfig } from '../types'
 import {
   compareEstonianBySurname,
   formatEstonianDate,
+  getMeetingScoring,
   getTodayIsoDate,
+  isSameScoring,
   PLACEMENT_ORDER,
 } from '../utils/scoring'
 import { MeetingDetailView } from './MeetingDetailView'
 
 interface MeetingsPageProps {
+  seasonGameName: string
+  seasonScoring: ScoringConfig
   meetings: Meeting[]
   players: Player[]
   selectedMeetingId: string | null
   onSelectMeeting: (meetingId: string | null) => void
-  onAddMeeting: (name: string, date: string) => { ok: boolean; error?: string; data?: Meeting }
-  onUpdateMeeting: (meetingId: string, name: string, date: string) => { ok: boolean; error?: string }
+  onAddMeeting: (
+    name: string,
+    date: string,
+    customGameName?: string,
+    customScoring?: ScoringConfig,
+  ) => { ok: boolean; error?: string; data?: Meeting }
+  onUpdateMeeting: (
+    meetingId: string,
+    name: string,
+    date: string,
+    customGameName?: string,
+    customScoring?: ScoringConfig,
+  ) => { ok: boolean; error?: string }
   onRequestDeleteMeeting: (meeting: Meeting) => void
   onAddResult: (meetingId: string, playerId: string, placement: Placement) => { ok: boolean; error?: string }
   onAddNewPlayerAndResult: (
@@ -47,6 +65,8 @@ interface MeetingsPageProps {
 }
 
 export function MeetingsPage({
+  seasonGameName,
+  seasonScoring,
   meetings,
   players,
   selectedMeetingId,
@@ -66,12 +86,18 @@ export function MeetingsPage({
 }: MeetingsPageProps) {
   const [name, setName] = useState('')
   const [date, setDate] = useState(getTodayIsoDate())
+  const [useCustomGame, setUseCustomGame] = useState(false)
+  const [customGameName, setCustomGameName] = useState(seasonGameName)
+  const [customScoring, setCustomScoring] = useState<ScoringConfig>({ ...seasonScoring })
   const [formError, setFormError] = useState<string | null>(null)
 
   // Kiirmuutmine kaardil
   const [editingMeetingId, setEditingMeetingId] = useState<string | null>(null)
   const [editName, setEditName] = useState('')
   const [editDate, setEditDate] = useState('')
+  const [editUseCustom, setEditUseCustom] = useState(false)
+  const [editGameName, setEditGameName] = useState(seasonGameName)
+  const [editScoring, setEditScoring] = useState<ScoringConfig>({ ...seasonScoring })
   const [editError, setEditError] = useState<string | null>(null)
 
   const playerMap = useMemo(() => new Map(players.map((p) => [p.id, p])), [players])
@@ -85,6 +111,8 @@ export function MeetingsPage({
     return (
       <MeetingDetailView
         meeting={selectedMeeting}
+        seasonGameName={seasonGameName}
+        seasonScoring={seasonScoring}
         players={players}
         onBack={() => onSelectMeeting(null)}
         onUpdateMeeting={onUpdateMeeting}
@@ -106,12 +134,20 @@ export function MeetingsPage({
 
   const handleCreateMeeting = (e: React.FormEvent) => {
     e.preventDefault()
-    const res = onAddMeeting(name, date)
+    const res = onAddMeeting(
+      name,
+      date,
+      useCustomGame ? customGameName : undefined,
+      useCustomGame ? customScoring : undefined,
+    )
     if (!res.ok) {
       setFormError(res.error ?? 'Üldkoosoleku loomine ebaõnnestus.')
       return
     }
     setName('')
+    setUseCustomGame(false)
+    setCustomGameName(seasonGameName)
+    setCustomScoring({ ...seasonScoring })
     setFormError(null)
     // Avab kohe loodud koosoleku, et saaks mugavalt tulemusi sisestada
     if (res.data) {
@@ -120,7 +156,13 @@ export function MeetingsPage({
   }
 
   const handleSaveCardEdit = (meetingId: string) => {
-    const res = onUpdateMeeting(meetingId, editName, editDate)
+    const res = onUpdateMeeting(
+      meetingId,
+      editName,
+      editDate,
+      editUseCustom ? editGameName : undefined,
+      editUseCustom ? editScoring : undefined,
+    )
     if (!res.ok) {
       setEditError(res.error ?? 'Muutmine ebaõnnestus.')
       return
@@ -138,54 +180,90 @@ export function MeetingsPage({
             Üldkoosolekud
           </h1>
           <p className="text-sm text-slate-300 mt-1">
-            Iga üldkoosolek on eraldi beerpongi võistlus. Loo uus koosolek või ava olemasolev
-            tulemuste haldamiseks.
+            Iga üldkoosolek on eraldi võistlus (vaikimisi <strong className="text-amber-200">{seasonGameName}</strong>,{' '}
+            {seasonScoring.first}/{seasonScoring.second}/{seasonScoring.third}/
+            {seasonScoring.participated} p). Soovi korral saad võistlusele määrata ka muu mängu ja punktid.
           </p>
         </div>
 
-        <form
-          onSubmit={handleCreateMeeting}
-          className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end"
-        >
-          <div className="md:col-span-6">
-            <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">
-              Üldkoosoleku nimi või number
-            </label>
-            <input
-              type="text"
-              value={name}
-              onChange={(e) => {
-                setName(e.target.value)
-                if (formError) setFormError(null)
-              }}
-              placeholder={suggestedPlaceholder}
-              className="w-full px-4 py-2.5 rounded-xl bg-[#060c18] border border-slate-700/80 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
-            />
+        <form onSubmit={handleCreateMeeting} className="space-y-3">
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+            <div className="md:col-span-6">
+              <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">
+                Üldkoosoleku nimi või number
+              </label>
+              <input
+                type="text"
+                value={name}
+                onChange={(e) => {
+                  setName(e.target.value)
+                  if (formError) setFormError(null)
+                }}
+                placeholder={suggestedPlaceholder}
+                className="w-full px-4 py-2.5 rounded-xl bg-[#060c18] border border-slate-700/80 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
+              />
+            </div>
+
+            <div className="md:col-span-3">
+              <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">
+                Kuupäev
+              </label>
+              <input
+                type="date"
+                value={date}
+                onChange={(e) => {
+                  setDate(e.target.value)
+                  if (formError) setFormError(null)
+                }}
+                className="w-full px-4 py-2.5 rounded-xl bg-[#060c18] border border-slate-700/80 text-sm text-white focus:outline-none focus:border-amber-400"
+              />
+            </div>
+
+            <div className="md:col-span-3">
+              <button
+                type="submit"
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 font-extrabold text-sm shadow-lg shadow-amber-500/20 transition-all cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Lisa üldkoosolek</span>
+              </button>
+            </div>
           </div>
 
-          <div className="md:col-span-3">
-            <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">
-              Kuupäev
-            </label>
-            <input
-              type="date"
-              value={date}
-              onChange={(e) => {
-                setDate(e.target.value)
-                if (formError) setFormError(null)
-              }}
-              className="w-full px-4 py-2.5 rounded-xl bg-[#060c18] border border-slate-700/80 text-sm text-white focus:outline-none focus:border-amber-400"
-            />
-          </div>
-
-          <div className="md:col-span-3">
+          <div className="space-y-3">
             <button
-              type="submit"
-              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 font-extrabold text-sm shadow-lg shadow-amber-500/20 transition-all cursor-pointer"
+              type="button"
+              onClick={() => {
+                setUseCustomGame((prev) => {
+                  const next = !prev
+                  if (next) {
+                    setCustomGameName(seasonGameName)
+                    setCustomScoring({ ...seasonScoring })
+                  }
+                  return next
+                })
+              }}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-300/90 hover:text-amber-200 transition-colors cursor-pointer"
             >
-              <Plus className="w-4 h-4" />
-              <span>Lisa üldkoosolek</span>
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span>
+                {useCustomGame
+                  ? 'Kasuta hooaja vaikimisi mängu ja punkte'
+                  : 'Vali sellele võistlusele muu mäng / eraldi punktid'}
+              </span>
             </button>
+
+            {useCustomGame && (
+              <div className="p-4 rounded-xl bg-[#070e1d] border border-amber-400/25">
+                <GameScoringEditor
+                  gameName={customGameName}
+                  scoring={customScoring}
+                  onChangeGameName={setCustomGameName}
+                  onChangeScoring={setCustomScoring}
+                  compact
+                />
+              </div>
+            )}
           </div>
         </form>
 
@@ -222,6 +300,12 @@ export function MeetingsPage({
               })
 
             const winners = orderedParticipants.filter((p) => p.placement === 'first')
+            const meetingScoring = getMeetingScoring(meeting, seasonScoring)
+            const meetingGameName = meeting.gameName || seasonGameName
+            const hasCustomMeta = Boolean(
+              (meeting.gameName && meeting.gameName !== seasonGameName) ||
+                (meeting.scoring && !isSameScoring(meeting.scoring, seasonScoring)),
+            )
 
             return (
               <div
@@ -244,6 +328,26 @@ export function MeetingsPage({
                         className="px-3.5 py-2 rounded-xl bg-[#060c18] border border-slate-700 text-sm text-white focus:outline-none focus:border-amber-400"
                       />
                     </div>
+                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-amber-200 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={editUseCustom}
+                        onChange={(e) => setEditUseCustom(e.target.checked)}
+                        className="w-4 h-4 rounded accent-amber-400 cursor-pointer"
+                      />
+                      <span>Eraldi mäng / punktisüsteem sellele võistlusele</span>
+                    </label>
+                    {editUseCustom && (
+                      <div className="p-3.5 rounded-xl bg-[#070e1d] border border-amber-400/25">
+                        <GameScoringEditor
+                          gameName={editGameName}
+                          scoring={editScoring}
+                          onChangeGameName={setEditGameName}
+                          onChangeScoring={setEditScoring}
+                          compact
+                        />
+                      </div>
+                    )}
                     {editError && (
                       <p className="text-xs font-semibold text-rose-400">{editError}</p>
                     )}
@@ -277,9 +381,21 @@ export function MeetingsPage({
                         onClick={() => onSelectMeeting(meeting.id)}
                         className="text-left group flex-1 min-w-0 cursor-pointer"
                       >
-                        <div className="flex items-center gap-2 text-xs font-semibold text-amber-300/90">
-                          <CalendarDays className="w-3.5 h-3.5" />
-                          <span className="tabular-nums">{formatEstonianDate(meeting.date)}</span>
+                        <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-amber-300/90">
+                          <span className="inline-flex items-center gap-1.5">
+                            <CalendarDays className="w-3.5 h-3.5" />
+                            <span className="tabular-nums">{formatEstonianDate(meeting.date)}</span>
+                          </span>
+                          {hasCustomMeta && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-400/12 border border-amber-400/30 text-[11px] font-bold text-amber-200">
+                              <Gamepad2 className="w-3 h-3 text-amber-400" />
+                              <span>{meetingGameName}</span>
+                              <span className="opacity-80 tabular-nums">
+                                ({meetingScoring.first}/{meetingScoring.second}/
+                                {meetingScoring.third}/{meetingScoring.participated} p)
+                              </span>
+                            </span>
+                          )}
                         </div>
                         <h2 className="text-lg sm:text-xl font-extrabold text-white group-hover:text-amber-300 transition-colors mt-0.5 truncate">
                           {meeting.name}
@@ -316,6 +432,9 @@ export function MeetingsPage({
                             setEditingMeetingId(meeting.id)
                             setEditName(meeting.name)
                             setEditDate(meeting.date)
+                            setEditUseCustom(hasCustomMeta)
+                            setEditGameName(meetingGameName)
+                            setEditScoring({ ...meetingScoring })
                             setEditError(null)
                           }}
                           className="p-2 rounded-xl text-slate-400 hover:text-sky-300 hover:bg-slate-800/80 transition-colors cursor-pointer"

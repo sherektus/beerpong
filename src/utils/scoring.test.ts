@@ -49,6 +49,42 @@ describe('Punktide arvutamine ja edetabeli järjestus', () => {
     expect(lb[4]).toMatchObject({ name: 'Uus Mängija', rank: 5, totalPoints: 0, participations: 0 })
   })
 
+  it('toetab hooaja kohandatud punktisüsteemi ja koosolekupõhiseid eri mänge/punkte', () => {
+    const customSeasonScoring = { first: 15, second: 10, third: 6, participated: 1 }
+    const meetings: Meeting[] = [
+      {
+        id: 'm1',
+        name: 'Mälumäng #1',
+        date: '2026-09-15',
+        createdAt: '2026-09-15T18:00:00Z',
+        results: [
+          { playerId: 'p1', placement: 'first' }, // 15 (hooaja süsteem)
+          { playerId: 'p2', placement: 'second' }, // 10
+        ],
+      },
+      {
+        id: 'm2',
+        name: 'Noolemängu erivoor',
+        date: '2026-10-01',
+        gameName: 'Noolemäng',
+        scoring: { first: 20, second: 12, third: 8, participated: 3 },
+        createdAt: '2026-10-01T18:00:00Z',
+        results: [
+          { playerId: 'p2', placement: 'first' }, // 20 (koosoleku erisüsteem) -> kokku 30
+          { playerId: 'p1', placement: 'participated' }, // 3 -> kokku 18
+        ],
+      },
+    ]
+
+    const lb = calculateLeaderboard(players.slice(0, 2), meetings, customSeasonScoring)
+    expect(lb[0]).toMatchObject({ name: 'Mati Maasikas', totalPoints: 30, rank: 1 })
+    expect(lb[1]).toMatchObject({ name: 'Kati Karu', totalPoints: 18, rank: 2 })
+
+    const history = getPlayerMeetingHistory('p2', meetings, customSeasonScoring)
+    expect(history[0]).toMatchObject({ meetingName: 'Noolemängu erivoor', gameName: 'Noolemäng', points: 20 })
+    expect(history[1]).toMatchObject({ meetingName: 'Mälumäng #1', points: 10 })
+  })
+
   it('järjestab võrdsete punktide korral: 1. kohti -> 2. kohti -> 3. kohti', () => {
     // Kõigil 14 punkti:
     // p1: 1x first (10) + 2x participated (4) = 14 (1. kohti: 1)
@@ -228,6 +264,8 @@ describe('Exceli, CSV ja varukoopia import/eksport', () => {
   const sampleData: AppData = {
     version: 1,
     season: '2026/2027',
+    gameName: 'Beerpong',
+    scoring: { first: 10, second: 7, third: 5, participated: 2 },
     players: [
       { id: 'pl_1', name: 'Õnne Õun', createdAt: '2026-09-01T10:00:00Z' },
       { id: 'pl_2', name: 'Pärt Pähkel', createdAt: '2026-09-01T10:00:00Z' },

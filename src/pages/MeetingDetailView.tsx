@@ -3,8 +3,10 @@ import {
   CalendarDays,
   Check,
   Edit3,
+  Gamepad2,
   ListPlus,
   Plus,
+  SlidersHorizontal,
   Trash2,
   UserMinus,
   UserPlus,
@@ -12,21 +14,32 @@ import {
   X,
 } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
+import { GameScoringEditor } from '../components/GameScoringEditor'
 import { PlacementBadge } from '../components/PlacementBadge'
-import type { Meeting, Placement, Player } from '../types'
+import type { Meeting, Placement, Player, ScoringConfig } from '../types'
 import {
   compareEstonianBySurname,
   formatEstonianDate,
+  getMeetingScoring,
+  getPlacementOptions,
   getPointsForPlacement,
-  PLACEMENT_OPTIONS,
+  isSameScoring,
   PLACEMENT_ORDER,
 } from '../utils/scoring'
 
 interface MeetingDetailViewProps {
   meeting: Meeting
+  seasonGameName: string
+  seasonScoring: ScoringConfig
   players: Player[]
   onBack: () => void
-  onUpdateMeeting: (meetingId: string, name: string, date: string) => { ok: boolean; error?: string }
+  onUpdateMeeting: (
+    meetingId: string,
+    name: string,
+    date: string,
+    customGameName?: string,
+    customScoring?: ScoringConfig,
+  ) => { ok: boolean; error?: string }
   onRequestDeleteMeeting: (meeting: Meeting) => void
   onAddResult: (meetingId: string, playerId: string, placement: Placement) => { ok: boolean; error?: string }
   onAddNewPlayerAndResult: (
@@ -48,6 +61,8 @@ interface MeetingDetailViewProps {
 
 export function MeetingDetailView({
   meeting,
+  seasonGameName,
+  seasonScoring,
   players,
   onBack,
   onUpdateMeeting,
@@ -62,10 +77,27 @@ export function MeetingDetailView({
   onSelectPlayer,
   getPlayerParticipationCount,
 }: MeetingDetailViewProps) {
+  const effectiveScoring = useMemo(
+    () => getMeetingScoring(meeting, seasonScoring),
+    [meeting, seasonScoring],
+  )
+  const effectiveGameName = meeting.gameName || seasonGameName
+  const placementOptions = useMemo(
+    () => getPlacementOptions(effectiveScoring),
+    [effectiveScoring],
+  )
+  const hasCustomSettings = Boolean(
+    (meeting.gameName && meeting.gameName !== seasonGameName) ||
+      (meeting.scoring && !isSameScoring(meeting.scoring, seasonScoring)),
+  )
+
   // Koosoleku muutmine
   const [isEditingMeeting, setIsEditingMeeting] = useState(false)
   const [editMeetingName, setEditMeetingName] = useState(meeting.name)
   const [editMeetingDate, setEditMeetingDate] = useState(meeting.date)
+  const [editUseCustomGame, setEditUseCustomGame] = useState(hasCustomSettings)
+  const [editGameName, setEditGameName] = useState(effectiveGameName)
+  const [editScoring, setEditScoring] = useState<ScoringConfig>({ ...effectiveScoring })
   const [meetingEditError, setMeetingEditError] = useState<string | null>(null)
 
   // Tulemuste lisamise režiim
@@ -107,7 +139,7 @@ export function MeetingDetailView({
       .map((r) => ({
         ...r,
         player: playerMap.get(r.playerId),
-        points: getPointsForPlacement(r.placement),
+        points: getPointsForPlacement(r.placement, effectiveScoring),
       }))
       .filter((r): r is typeof r & { player: Player } => Boolean(r.player))
       .sort((a, b) => {
@@ -115,7 +147,7 @@ export function MeetingDetailView({
         if (orderDiff !== 0) return orderDiff
         return compareEstonianBySurname(a.player.name, b.player.name)
       })
-  }, [meeting.results, playerMap])
+  }, [meeting.results, playerMap, effectiveScoring])
 
   const totalMeetingPoints = useMemo(
     () => sortedResults.reduce((sum, r) => sum + r.points, 0),
@@ -124,7 +156,13 @@ export function MeetingDetailView({
 
   const handleSaveMeetingEdit = (e: React.FormEvent) => {
     e.preventDefault()
-    const res = onUpdateMeeting(meeting.id, editMeetingName, editMeetingDate)
+    const res = onUpdateMeeting(
+      meeting.id,
+      editMeetingName,
+      editMeetingDate,
+      editUseCustomGame ? editGameName : undefined,
+      editUseCustomGame ? editScoring : undefined,
+    )
     if (!res.ok) {
       setMeetingEditError(res.error ?? 'Muutmine ebaõnnestus.')
       return
@@ -267,6 +305,31 @@ export function MeetingDetailView({
                 />
               </div>
             </div>
+            <div className="pt-1 space-y-3">
+              <label className="inline-flex items-center gap-2 text-xs font-semibold text-amber-200 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={editUseCustomGame}
+                  onChange={(e) => setEditUseCustomGame(e.target.checked)}
+                  className="w-4 h-4 rounded accent-amber-400 cursor-pointer"
+                />
+                <SlidersHorizontal className="w-3.5 h-3.5 text-amber-400" />
+                <span>Kasuta sellel võistlusel eraldi mängu / punktisüsteemi</span>
+              </label>
+
+              {editUseCustomGame && (
+                <div className="p-4 rounded-xl bg-[#070e1d] border border-amber-400/25">
+                  <GameScoringEditor
+                    gameName={editGameName}
+                    scoring={editScoring}
+                    onChangeGameName={setEditGameName}
+                    onChangeScoring={setEditScoring}
+                    compact
+                  />
+                </div>
+              )}
+            </div>
+
             {meetingEditError && (
               <p className="text-xs font-semibold text-rose-400">{meetingEditError}</p>
             )}
@@ -284,6 +347,9 @@ export function MeetingDetailView({
                   setIsEditingMeeting(false)
                   setEditMeetingName(meeting.name)
                   setEditMeetingDate(meeting.date)
+                  setEditUseCustomGame(hasCustomSettings)
+                  setEditGameName(effectiveGameName)
+                  setEditScoring({ ...effectiveScoring })
                   setMeetingEditError(null)
                 }}
                 className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-sm cursor-pointer"
@@ -295,9 +361,19 @@ export function MeetingDetailView({
         ) : (
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1.5">
-              <div className="flex items-center gap-2 text-xs font-semibold text-amber-300 uppercase tracking-wider">
-                <CalendarDays className="w-4 h-4" />
-                <span className="tabular-nums">{formatEstonianDate(meeting.date)}</span>
+              <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-amber-300 uppercase tracking-wider">
+                <span className="inline-flex items-center gap-1.5">
+                  <CalendarDays className="w-4 h-4" />
+                  <span className="tabular-nums">{formatEstonianDate(meeting.date)}</span>
+                </span>
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-400/12 border border-amber-400/30 text-[11px] font-bold text-amber-200 normal-case tracking-normal">
+                  <Gamepad2 className="w-3.5 h-3.5 text-amber-400" />
+                  <span>{effectiveGameName}</span>
+                  <span className="text-amber-300/80 tabular-nums">
+                    ({effectiveScoring.first}/{effectiveScoring.second}/{effectiveScoring.third}/
+                    {effectiveScoring.participated} p)
+                  </span>
+                </span>
               </div>
               <h1 className="font-[var(--font-display)] text-2xl sm:text-3xl font-black text-white">
                 {meeting.name}
@@ -321,6 +397,9 @@ export function MeetingDetailView({
                 onClick={() => {
                   setEditMeetingName(meeting.name)
                   setEditMeetingDate(meeting.date)
+                  setEditUseCustomGame(hasCustomSettings)
+                  setEditGameName(effectiveGameName)
+                  setEditScoring({ ...effectiveScoring })
                   setIsEditingMeeting(true)
                 }}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#132242] hover:bg-[#1a2f59] text-slate-200 border border-slate-700 text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
@@ -447,7 +526,7 @@ export function MeetingDetailView({
                     Tulemus (punktid arvutatakse automaatselt)
                   </label>
                   <div className="grid grid-cols-4 gap-1.5">
-                    {PLACEMENT_OPTIONS.map((opt) => (
+                    {placementOptions.map((opt) => (
                       <button
                         key={opt.value}
                         type="button"
@@ -504,8 +583,8 @@ export function MeetingDetailView({
                 <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">
                   Tulemus
                 </label>
-                <div className="grid grid-cols-4 gap-1.5">
-                  {PLACEMENT_OPTIONS.map((opt) => (
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {placementOptions.map((opt) => (
                     <button
                       key={opt.value}
                       type="button"
@@ -613,7 +692,7 @@ export function MeetingDetailView({
                               }
                               className="px-2 py-1 rounded-lg bg-[#060c18] border border-slate-700 text-xs font-semibold text-amber-200 focus:outline-none focus:border-amber-400"
                             >
-                              {PLACEMENT_OPTIONS.map((opt) => (
+                              {placementOptions.map((opt) => (
                                 <option key={opt.value} value={opt.value}>
                                   {opt.label} ({opt.points} p)
                                 </option>
@@ -640,7 +719,7 @@ export function MeetingDetailView({
                     }
                     className="px-2.5 py-1 rounded-lg bg-[#0b1529] border border-slate-700 text-xs font-semibold text-amber-200 focus:outline-none"
                   >
-                    {PLACEMENT_OPTIONS.map((opt) => (
+                    {placementOptions.map((opt) => (
                       <option key={opt.value} value={opt.value}>
                         Vaiketulemus: {opt.label} ({opt.points} p)
                       </option>
@@ -787,7 +866,7 @@ export function MeetingDetailView({
                             }
                             className="px-3 py-1.5 rounded-xl bg-[#060c18] border border-slate-700 hover:border-amber-400/60 text-xs sm:text-sm font-semibold text-white focus:outline-none focus:border-amber-400 cursor-pointer"
                           >
-                            {PLACEMENT_OPTIONS.map((opt) => (
+                            {placementOptions.map((opt) => (
                               <option key={opt.value} value={opt.value}>
                                 {opt.label} ({opt.points} p)
                               </option>

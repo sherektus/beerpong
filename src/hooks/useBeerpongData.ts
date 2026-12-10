@@ -5,6 +5,7 @@ import type {
   Meeting,
   Placement,
   Player,
+  ScoringConfig,
   SeasonSummary,
 } from '../types'
 import {
@@ -25,8 +26,12 @@ import {
 } from '../utils/cloud'
 import {
   calculateLeaderboard,
+  DEFAULT_GAME_NAME,
+  DEFAULT_SCORING,
+  formatHeaderGameTitle,
   isSameName,
   normalizePlayerName,
+  sanitizeScoringConfig,
   sortMeetingsByDateDesc,
 } from '../utils/scoring'
 import { createEmptyAppData, generateId, saveAppData, SEASON_LABEL } from '../utils/storage'
@@ -71,8 +76,8 @@ export function useBeerpongData(options: UseBeerpongDataOptions = {}) {
   }, [options])
 
   useEffect(() => {
-    document.title = `BEERPONGI ${activeSeason} – ÜLDKOOSOLEKUTE PUNKTITABEL`
-  }, [activeSeason])
+    document.title = `${formatHeaderGameTitle(data.gameName)} ${activeSeason} – ÜLDKOOSOLEKUTE PUNKTITABEL`
+  }, [activeSeason, data.gameName])
 
   const lockApp = useCallback((message?: string) => {
     clearStoredPasscode()
@@ -350,11 +355,18 @@ export function useBeerpongData(options: UseBeerpongDataOptions = {}) {
   )
 
   const createSeason = useCallback(
-    async (rawName: string): Promise<ActionResult<string>> => {
+    async (
+      rawName: string,
+      rawGameName?: string,
+      customScoring?: ScoringConfig,
+    ): Promise<ActionResult<string>> => {
       const passcode = passcodeRef.current
       if (!passcode) return { ok: false, error: 'Sessioon puudub.' }
       const name = rawName.trim()
       if (!name) return { ok: false, error: 'Sisesta uue hooaja või ürituse nimi.' }
+
+      const gameName = rawGameName?.trim() || DEFAULT_GAME_NAME
+      const scoring = sanitizeScoringConfig(customScoring, DEFAULT_SCORING)
 
       setIsSwitchingSeason(true)
       try {
@@ -362,9 +374,21 @@ export function useBeerpongData(options: UseBeerpongDataOptions = {}) {
           await flushCloudSave()
         }
         const created = await createCloudSeason(passcode, name)
+        const configuredData: AppData = {
+          ...created.data,
+          season: created.season,
+          gameName,
+          scoring,
+        }
+        const saved = await saveCloudSeasonData(
+          passcode,
+          configuredData,
+          created.revision,
+          created.season,
+        )
         const list = await listCloudSeasons(passcode)
         setSeasons(list)
-        applyCloudSnapshot(created.season, created.data, created.revision, created.updatedAt)
+        applyCloudSnapshot(created.season, saved.data, saved.revision, saved.updatedAt)
         return { ok: true, data: created.season }
       } catch (err) {
         if (err instanceof CloudAuthError) {
@@ -380,6 +404,23 @@ export function useBeerpongData(options: UseBeerpongDataOptions = {}) {
       }
     },
     [applyCloudSnapshot, flushCloudSave, lockApp],
+  )
+
+  const updateSeasonSettings = useCallback(
+    (rawGameName: string, customScoring: ScoringConfig): ActionResult => {
+      const gameName = rawGameName.trim()
+      if (!gameName) {
+        return { ok: false, error: 'Sisesta mängu nimi.' }
+      }
+      const scoring = sanitizeScoringConfig(customScoring, DEFAULT_SCORING)
+      commitData((prev) => ({
+        ...prev,
+        gameName,
+        scoring,
+      }))
+      return { ok: true }
+    },
+    [commitData],
   )
 
   const renameSeason = useCallback(
@@ -501,8 +542,8 @@ export function useBeerpongData(options: UseBeerpongDataOptions = {}) {
   )
 
   const leaderboard = useMemo(
-    () => calculateLeaderboard(data.players, data.meetings),
-    [data.players, data.meetings],
+    () => calculateLeaderboard(data.players, data.meetings, data.scoring),
+    [data.players, data.meetings, data.scoring],
   )
 
   const sortedMeetings = useMemo(
@@ -584,7 +625,12 @@ export function useBeerpongData(options: UseBeerpongDataOptions = {}) {
   )
 
   const addMeeting = useCallback(
-    (rawName: string, date: string): ActionResult<Meeting> => {
+    (
+      rawName: string,
+      date: string,
+      customGameName?: string,
+      customScoring?: ScoringConfig,
+    ): ActionResult<Meeting> => {
       const name = rawName.trim()
       if (!name) {
         return { ok: false, error: 'Sisesta üldkoosoleku nimi või number.' }
@@ -592,12 +638,18 @@ export function useBeerpongData(options: UseBeerpongDataOptions = {}) {
       if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
         return { ok: false, error: 'Vali korrektne kuupäev.' }
       }
+      const cleanGame = customGameName?.trim() || undefined
+      const cleanScoring = customScoring
+        ? sanitizeScoringConfig(customScoring, dataRef.current.scoring)
+        : undefined
       const newMeeting: Meeting = {
         id: generateId('mt'),
         name,
         date,
         results: [],
         createdAt: new Date().toISOString(),
+        ...(cleanGame ? { gameName: cleanGame } : {}),
+        ...(cleanScoring ? { scoring: cleanScoring } : {}),
       }
       commitData((prev) => ({
         ...prev,
@@ -609,7 +661,13 @@ export function useBeerpongData(options: UseBeerpongDataOptions = {}) {
   )
 
   const updateMeeting = useCallback(
-    (meetingId: string, rawName: string, date: string): ActionResult => {
+    (
+      meetingId: string,
+      rawName: string,
+      date: string,
+      customGameName?: string,
+      customScoring?: ScoringConfig,
+    ): ActionResult => {
       const name = rawName.trim()
       if (!name) {
         return { ok: false, error: 'Üldkoosoleku nimi ei tohi olla tühi.' }
@@ -617,11 +675,25 @@ export function useBeerpongData(options: UseBeerpongDataOptions = {}) {
       if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
         return { ok: false, error: 'Vali korrektne kuupäev.' }
       }
+      const cleanGame = customGameName?.trim() || undefined
+      const cleanScoring = customScoring
+        ? sanitizeScoringConfig(customScoring, dataRef.current.scoring)
+        : undefined
       commitData((prev) => ({
         ...prev,
-        meetings: prev.meetings.map((m) =>
-          m.id === meetingId ? { ...m, name, date } : m,
-        ),
+        meetings: prev.meetings.map((m) => {
+          if (m.id !== meetingId) return m
+          const next: Meeting = {
+            id: m.id,
+            name,
+            date,
+            results: m.results,
+            createdAt: m.createdAt,
+            ...(cleanGame ? { gameName: cleanGame } : {}),
+            ...(cleanScoring ? { scoring: cleanScoring } : {}),
+          }
+          return next
+        }),
       }))
       return { ok: true }
     },
@@ -931,7 +1003,9 @@ export function useBeerpongData(options: UseBeerpongDataOptions = {}) {
   )
 
   const clearAllData = useCallback((): void => {
-    commitData(() => createEmptyAppData(activeSeasonRef.current))
+    commitData((prev) =>
+      createEmptyAppData(activeSeasonRef.current, prev.gameName, prev.scoring),
+    )
   }, [commitData])
 
   return {
@@ -954,6 +1028,7 @@ export function useBeerpongData(options: UseBeerpongDataOptions = {}) {
     createSeason,
     renameSeason,
     deleteSeason,
+    updateSeasonSettings,
     updatePasscode,
     addPlayer,
     renamePlayer,

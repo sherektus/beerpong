@@ -1,5 +1,7 @@
 export type Placement = 'first' | 'second' | 'third' | 'participated'
 
+export type ScoringConfig = Record<Placement, number>
+
 export interface Player {
   id: string
   name: string
@@ -17,11 +19,15 @@ export interface Meeting {
   date: string // YYYY-MM-DD
   results: MeetingResult[]
   createdAt: string
+  gameName?: string
+  scoring?: ScoringConfig
 }
 
 export interface AppData {
   version: number
   season: string
+  gameName: string
+  scoring: ScoringConfig
   players: Player[]
   meetings: Meeting[]
 }
@@ -51,6 +57,7 @@ export interface PlayerMeetingHistoryItem {
   meetingId: string
   meetingName: string
   meetingDate: string
+  gameName?: string
   placement: Placement
   points: number
 }

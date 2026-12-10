@@ -4,14 +4,31 @@ import type {
   Placement,
   Player,
   PlayerMeetingHistoryItem,
+  ScoringConfig,
 } from '../types'
 
-export const POINTS_MAP: Record<Placement, number> = {
+export const DEFAULT_GAME_NAME = 'Beerpong'
+
+export const GAME_PRESETS: Array<{
+  name: string
+  scoring: ScoringConfig
+}> = [
+  { name: 'Beerpong', scoring: { first: 10, second: 7, third: 5, participated: 2 } },
+  { name: 'Mälumäng', scoring: { first: 10, second: 7, third: 5, participated: 2 } },
+  { name: 'Flunkyball', scoring: { first: 10, second: 7, third: 5, participated: 2 } },
+  { name: 'Piljard', scoring: { first: 10, second: 7, third: 5, participated: 2 } },
+  { name: 'Noolemäng', scoring: { first: 10, second: 7, third: 5, participated: 2 } },
+  { name: 'Lauamäng', scoring: { first: 10, second: 7, third: 5, participated: 2 } },
+]
+
+export const DEFAULT_SCORING: ScoringConfig = {
   first: 10,
   second: 7,
   third: 5,
   participated: 2,
 }
+
+export const POINTS_MAP: Record<Placement, number> = DEFAULT_SCORING
 
 export const PLACEMENT_LABELS: Record<Placement, string> = {
   first: '1. koht',
@@ -27,19 +44,66 @@ export const PLACEMENT_ORDER: Record<Placement, number> = {
   participated: 4,
 }
 
-export const PLACEMENT_OPTIONS: Array<{
+export function getPlacementOptions(scoring: ScoringConfig = DEFAULT_SCORING): Array<{
   value: Placement
   label: string
   points: number
-}> = [
-  { value: 'first', label: '1. koht', points: 10 },
-  { value: 'second', label: '2. koht', points: 7 },
-  { value: 'third', label: '3. koht', points: 5 },
-  { value: 'participated', label: 'Osales', points: 2 },
-]
+}> {
+  return [
+    { value: 'first', label: '1. koht', points: scoring.first },
+    { value: 'second', label: '2. koht', points: scoring.second },
+    { value: 'third', label: '3. koht', points: scoring.third },
+    { value: 'participated', label: 'Osales', points: scoring.participated },
+  ]
+}
 
-export function getPointsForPlacement(placement: Placement): number {
-  return POINTS_MAP[placement]
+export const PLACEMENT_OPTIONS = getPlacementOptions(DEFAULT_SCORING)
+
+export function sanitizeScoringConfig(raw: unknown, fallback: ScoringConfig = DEFAULT_SCORING): ScoringConfig {
+  if (!raw || typeof raw !== 'object') return { ...fallback }
+  const obj = raw as Record<string, unknown>
+  const parseScore = (val: unknown, def: number): number => {
+    const num = Number(val)
+    if (!Number.isFinite(num) || num < 0) return def
+    return Math.min(9999, Math.round(num * 10) / 10)
+  }
+  return {
+    first: parseScore(obj.first, fallback.first),
+    second: parseScore(obj.second, fallback.second),
+    third: parseScore(obj.third, fallback.third),
+    participated: parseScore(obj.participated, fallback.participated),
+  }
+}
+
+export function isSameScoring(a: ScoringConfig, b: ScoringConfig): boolean {
+  return (
+    a.first === b.first &&
+    a.second === b.second &&
+    a.third === b.third &&
+    a.participated === b.participated
+  )
+}
+
+export function getMeetingScoring(
+  meeting: Pick<Meeting, 'scoring'>,
+  seasonScoring: ScoringConfig = DEFAULT_SCORING,
+): ScoringConfig {
+  return meeting.scoring ?? seasonScoring
+}
+
+export function getPointsForPlacement(
+  placement: Placement,
+  scoring: ScoringConfig = DEFAULT_SCORING,
+): number {
+  return scoring[placement]
+}
+
+export function formatHeaderGameTitle(gameName: string): string {
+  const clean = gameName.trim()
+  if (!clean || clean.toLocaleLowerCase('et') === 'beerpong') {
+    return 'BEERPONGI'
+  }
+  return clean.toLocaleUpperCase('et')
 }
 
 export function normalizePlayerName(name: string): string {
@@ -169,6 +233,7 @@ export function compareLeaderboardEntries(
 export function calculateLeaderboard(
   players: Player[],
   meetings: Meeting[],
+  seasonScoring: ScoringConfig = DEFAULT_SCORING,
 ): LeaderboardEntry[] {
   const statsMap = new Map<string, Omit<LeaderboardEntry, 'rank'>>()
 
@@ -187,6 +252,7 @@ export function calculateLeaderboard(
   }
 
   for (const meeting of meetings) {
+    const meetingScoring = getMeetingScoring(meeting, seasonScoring)
     const seenInMeeting = new Set<string>()
     for (const result of meeting.results) {
       // Topeltlisamise kaitse ka arvutamisel
@@ -196,7 +262,7 @@ export function calculateLeaderboard(
       const entry = statsMap.get(result.playerId)
       if (!entry) continue
 
-      entry.totalPoints += getPointsForPlacement(result.placement)
+      entry.totalPoints += getPointsForPlacement(result.placement, meetingScoring)
       entry.participations += 1
       if (result.placement === 'first') entry.firstPlaces += 1
       else if (result.placement === 'second') entry.secondPlaces += 1
@@ -225,18 +291,21 @@ export function calculateLeaderboard(
 export function getPlayerMeetingHistory(
   playerId: string,
   meetings: Meeting[],
+  seasonScoring: ScoringConfig = DEFAULT_SCORING,
 ): PlayerMeetingHistoryItem[] {
   const history: PlayerMeetingHistoryItem[] = []
 
   for (const meeting of meetings) {
     const result = meeting.results.find((r) => r.playerId === playerId)
     if (result) {
+      const meetingScoring = getMeetingScoring(meeting, seasonScoring)
       history.push({
         meetingId: meeting.id,
         meetingName: meeting.name,
         meetingDate: meeting.date,
+        gameName: meeting.gameName,
         placement: result.placement,
-        points: getPointsForPlacement(result.placement),
+        points: getPointsForPlacement(result.placement, meetingScoring),
       })
     }
   }

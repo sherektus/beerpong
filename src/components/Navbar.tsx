@@ -14,9 +14,12 @@ import {
 import type { SyncStatus } from '../hooks/useBeerpongData'
 import type { ActiveTab } from '../types'
 
+import { formatHeaderGameTitle } from '../utils/scoring'
+
 interface NavbarProps {
   activeTab: ActiveTab
   activeSeason: string
+  activeGameName: string
   seasonsCount: number
   isSwitchingSeason: boolean
   onSelectTab: (tab: ActiveTab) => void
@@ -33,6 +36,7 @@ interface NavbarProps {
 export function Navbar({
   activeTab,
   activeSeason,
+  activeGameName,
   seasonsCount,
   isSwitchingSeason,
   onSelectTab,
@@ -80,7 +84,7 @@ export function Navbar({
                   onClick={() => onSelectTab('leaderboard')}
                   className="font-[var(--font-display)] font-extrabold tracking-tight text-sm sm:text-base md:text-lg text-white whitespace-nowrap cursor-pointer"
                 >
-                  BEERPONGI
+                  {formatHeaderGameTitle(activeGameName)}
                 </button>
                 <button
                   type="button"

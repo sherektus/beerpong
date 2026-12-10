@@ -12,13 +12,24 @@ import {
 } from 'lucide-react'
 import { useEffect } from 'react'
 
+import type { ScoringConfig } from '../types'
+import { formatHeaderGameTitle } from '../utils/scoring'
+
 interface GuideModalProps {
   isOpen: boolean
   activeSeason: string
+  activeGameName: string
+  activeScoring: ScoringConfig
   onClose: () => void
 }
 
-export function GuideModal({ isOpen, activeSeason, onClose }: GuideModalProps) {
+export function GuideModal({
+  isOpen,
+  activeSeason,
+  activeGameName,
+  activeScoring,
+  onClose,
+}: GuideModalProps) {
   useEffect(() => {
     if (!isOpen) return
     const handleKey = (e: KeyboardEvent) => {
@@ -53,7 +64,7 @@ export function GuideModal({ isOpen, activeSeason, onClose }: GuideModalProps) {
                 Kasutusjuhend
               </h2>
               <p className="text-xs text-slate-400">
-                Kuidas kasutada BEERPONGI {activeSeason} punktitabelit
+                Kuidas kasutada {formatHeaderGameTitle(activeGameName)} {activeSeason} punktitabelit
               </p>
             </div>
           </div>
@@ -118,19 +129,27 @@ export function GuideModal({ isOpen, activeSeason, onClose }: GuideModalProps) {
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
               <div className="py-2 px-2.5 rounded-lg bg-amber-400/12 border border-amber-400/30">
                 <div className="text-[11px] text-amber-200">1. koht</div>
-                <div className="text-base font-black text-amber-300 tabular-nums">10 p</div>
+                <div className="text-base font-black text-amber-300 tabular-nums">
+                  {activeScoring.first} p
+                </div>
               </div>
               <div className="py-2 px-2.5 rounded-lg bg-slate-300/10 border border-slate-300/25">
                 <div className="text-[11px] text-slate-300">2. koht</div>
-                <div className="text-base font-black text-slate-100 tabular-nums">7 p</div>
+                <div className="text-base font-black text-slate-100 tabular-nums">
+                  {activeScoring.second} p
+                </div>
               </div>
               <div className="py-2 px-2.5 rounded-lg bg-orange-500/12 border border-orange-400/30">
                 <div className="text-[11px] text-orange-200">3. koht</div>
-                <div className="text-base font-black text-orange-300 tabular-nums">5 p</div>
+                <div className="text-base font-black text-orange-300 tabular-nums">
+                  {activeScoring.third} p
+                </div>
               </div>
               <div className="py-2 px-2.5 rounded-lg bg-sky-500/10 border border-sky-400/25">
                 <div className="text-[11px] text-sky-200">Osales</div>
-                <div className="text-base font-black text-sky-300 tabular-nums">2 p</div>
+                <div className="text-base font-black text-sky-300 tabular-nums">
+                  {activeScoring.participated} p
+                </div>
               </div>
             </div>
             <p className="text-xs leading-relaxed text-slate-300/90">
@@ -147,12 +166,13 @@ export function GuideModal({ isOpen, activeSeason, onClose }: GuideModalProps) {
             <section className="p-4 rounded-xl bg-[#0e1a33]/85 border border-slate-700/50 space-y-1.5">
               <div className="flex items-center gap-2 text-white font-bold text-sm">
                 <FolderKanban className="w-4 h-4 text-amber-400" />
-                <span>Hooajad ja üritused</span>
+                <span>Hooajad, üritused ja muud mängud</span>
               </div>
               <p className="text-xs leading-relaxed text-slate-300/90">
-                Vajuta ülaribal kuldsele nupule <strong className="text-amber-200">{activeSeason} ▾</strong>,
-                et vahetada hooaegade või eriürituste vahel, luua uus punktitabel või nimetada neid
-                ümber. Igal hooajal on oma eraldi tabel ja mängijad.
+                Vajuta ülaribal nupule <strong className="text-amber-200">{activeSeason} ▾</strong>{' '}
+                (või avalehel punktikaartidele), et valida muu mäng (nt Mälumäng, Piljard,
+                Noolemäng), muuta iga koha punktisummasid või luua uus hooaeg/üritus. Samuti saad
+                määrata eraldi mängu ja punktid üksikule võistlusele.
               </p>
             </section>
 

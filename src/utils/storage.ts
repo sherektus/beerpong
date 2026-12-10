@@ -1,5 +1,10 @@
-import type { AppData, Meeting, Placement, Player } from '../types'
-import { normalizePlayerName } from './scoring'
+import type { AppData, Meeting, Placement, Player, ScoringConfig } from '../types'
+import {
+  DEFAULT_GAME_NAME,
+  DEFAULT_SCORING,
+  normalizePlayerName,
+  sanitizeScoringConfig,
+} from './scoring'
 
 export const STORAGE_KEY = 'beerpong_2026_2027_data_v1'
 export const CURRENT_SCHEMA_VERSION = 1
@@ -7,10 +12,16 @@ export const SEASON_LABEL = '2026/2027'
 
 const VALID_PLACEMENTS: Placement[] = ['first', 'second', 'third', 'participated']
 
-export function createEmptyAppData(season: string = SEASON_LABEL): AppData {
+export function createEmptyAppData(
+  season: string = SEASON_LABEL,
+  gameName: string = DEFAULT_GAME_NAME,
+  scoring: ScoringConfig = DEFAULT_SCORING,
+): AppData {
   return {
     version: CURRENT_SCHEMA_VERSION,
     season,
+    gameName: gameName.trim() || DEFAULT_GAME_NAME,
+    scoring: sanitizeScoringConfig(scoring, DEFAULT_SCORING),
     players: [],
     meetings: [],
   }
@@ -94,6 +105,13 @@ export function validateAndSanitizeAppData(raw: unknown): AppData {
       results.push({ playerId, placement })
     }
 
+    const meetingGameName =
+      typeof m.gameName === 'string' && m.gameName.trim() ? m.gameName.trim() : undefined
+    const meetingScoring =
+      m.scoring && typeof m.scoring === 'object'
+        ? sanitizeScoringConfig(m.scoring, DEFAULT_SCORING)
+        : undefined
+
     meetings.push({
       id,
       name,
@@ -101,12 +119,22 @@ export function validateAndSanitizeAppData(raw: unknown): AppData {
       results,
       createdAt:
         typeof m.createdAt === 'string' && m.createdAt ? m.createdAt : new Date().toISOString(),
+      ...(meetingGameName ? { gameName: meetingGameName } : {}),
+      ...(meetingScoring ? { scoring: meetingScoring } : {}),
     })
   }
+
+  const gameName =
+    typeof candidate.gameName === 'string' && candidate.gameName.trim()
+      ? candidate.gameName.trim()
+      : DEFAULT_GAME_NAME
+  const scoring = sanitizeScoringConfig(candidate.scoring, DEFAULT_SCORING)
 
   return {
     version: CURRENT_SCHEMA_VERSION,
     season: typeof candidate.season === 'string' && candidate.season ? candidate.season : SEASON_LABEL,
+    gameName,
+    scoring,
     players,
     meetings,
   }
