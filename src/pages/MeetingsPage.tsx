@@ -12,7 +12,12 @@ import {
 import { useMemo, useState } from 'react'
 import { PlacementBadge } from '../components/PlacementBadge'
 import type { Meeting, Placement, Player } from '../types'
-import { formatEstonianDate, getTodayIsoDate, PLACEMENT_ORDER } from '../utils/scoring'
+import {
+  compareEstonian,
+  formatEstonianDate,
+  getTodayIsoDate,
+  PLACEMENT_ORDER,
+} from '../utils/scoring'
 import { MeetingDetailView } from './MeetingDetailView'
 
 interface MeetingsPageProps {
@@ -213,7 +218,7 @@ export function MeetingsPage({
               .sort((a, b) => {
                 const diff = PLACEMENT_ORDER[a.placement] - PLACEMENT_ORDER[b.placement]
                 if (diff !== 0) return diff
-                return a.player.name.localeCompare(b.player.name, 'et')
+                return compareEstonian(a.player.name, b.player.name)
               })
 
             const winners = orderedParticipants.filter((p) => p.placement === 'first')

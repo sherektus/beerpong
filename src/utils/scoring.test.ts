@@ -6,7 +6,12 @@ import {
   generateLeaderboardCsv,
   parseExcelWorkbook,
 } from './excel'
-import { calculateLeaderboard, getPlayerMeetingHistory } from './scoring'
+import {
+  calculateLeaderboard,
+  compareEstonian,
+  EKI_ESTONIAN_ALPHABET,
+  getPlayerMeetingHistory,
+} from './scoring'
 import { parseBackupJson, serializeBackupJson } from './storage'
 
 describe('Punktide arvutamine ja edetabeli järjestus', () => {
@@ -123,6 +128,49 @@ describe('Punktide arvutamine ja edetabeli järjestus', () => {
     const lb = calculateLeaderboard(tiedPlayers, meetings)
     expect(lb.map((e) => e.name)).toEqual(['Ats Heinvere', 'Rene Nääs', 'Voldemar Nuut'])
     expect(lb.map((e) => e.rank)).toEqual([1, 2, 3])
+  })
+
+  it('järjestab nimed täpselt EKI eesti-ladina tähestiku järgi (S < Š < Z < Ž < T ja V < W < Õ < Ä < Ö < Ü < X < Y)', () => {
+    const expected = Array.from(EKI_ESTONIAN_ALPHABET.toUpperCase())
+    const shuffled = [...expected].reverse()
+    expect(shuffled.sort(compareEstonian)).toEqual(expected)
+
+    const sampleNames = [
+      'Ülo',
+      'Õnne',
+      'Ärni',
+      'Ööbik',
+      'Xavier',
+      'Ylle',
+      'Willem',
+      'Voldemar',
+      'Trevon',
+      'Žürii',
+      'Zorro',
+      'Šanin',
+      'Silver',
+      'Kõu Noormets',
+      'Kristian Jaamo',
+      'Kaarel Kiivit',
+    ]
+    expect([...sampleNames].sort(compareEstonian)).toEqual([
+      'Kaarel Kiivit',
+      'Kristian Jaamo',
+      'Kõu Noormets',
+      'Silver',
+      'Šanin',
+      'Zorro',
+      'Žürii',
+      'Trevon',
+      'Voldemar',
+      'Willem',
+      'Õnne',
+      'Ärni',
+      'Ööbik',
+      'Ülo',
+      'Xavier',
+      'Ylle',
+    ])
   })
 
   it('välistab topeltpunktid, kui sama mängija esineb koosolekul ekslikult kaks korda', () => {

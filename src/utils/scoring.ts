@@ -50,6 +50,73 @@ export function isSameName(a: string, b: string): boolean {
   return normalizePlayerName(a).toLocaleLowerCase('et') === normalizePlayerName(b).toLocaleLowerCase('et')
 }
 
+// EKI ametlik eesti-ladina järjestustähestik (https://eki.ee/teatmik/kiri-ja-tahestik/):
+// Aa, Bb, Cc, Dd, Ee, Ff, Gg, Hh, Ii, Jj, Kk, Ll, Mm, Nn, Oo, Pp, Qq, Rr,
+// Ss, Šš, Zz, Žž, Tt, Uu, Vv, Ww, Õõ, Ää, Öö, Üü, Xx, Yy
+export const EKI_ESTONIAN_ALPHABET = 'abcdefghijklmnopqrsšzžtuvwõäöüxy'
+
+const EKI_CHAR_RANK = new Map<string, number>(
+  Array.from(EKI_ESTONIAN_ALPHABET).map((ch, idx) => [ch, idx + 1]),
+)
+
+const SPECIAL_LIGATURES: Record<string, string> = {
+  æ: 'ae',
+  œ: 'oe',
+  ß: 'ss',
+  ø: 'o',
+  ł: 'l',
+  đ: 'd',
+  ð: 'dh',
+  þ: 'th',
+}
+
+function toEkiSortKey(input: string): string {
+  const lowered = normalizePlayerName(input).toLocaleLowerCase('et')
+  let result = ''
+  for (const ch of lowered) {
+    if (EKI_CHAR_RANK.has(ch) || ch === ' ' || (ch >= '0' && ch <= '9')) {
+      result += ch
+      continue
+    }
+    if (SPECIAL_LIGATURES[ch]) {
+      result += SPECIAL_LIGATURES[ch]
+      continue
+    }
+    // EKI reegel: lisamärkidega võõrtähed järjestatakse põhitähe alla (nt č -> c, á -> a)
+    const stripped = ch.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    result += stripped || ch
+  }
+  return result
+}
+
+function getEkiCharOrder(ch: string): number {
+  if (ch === ' ') return 0
+  const rank = EKI_CHAR_RANK.get(ch)
+  if (rank !== undefined) return rank
+  if (ch >= '0' && ch <= '9') return 100 + ch.charCodeAt(0)
+  return 1000 + ch.charCodeAt(0)
+}
+
+export function compareEstonian(a: string, b: string): number {
+  const keyA = toEkiSortKey(a)
+  const keyB = toEkiSortKey(b)
+  const minLen = Math.min(keyA.length, keyB.length)
+
+  for (let i = 0; i < minLen; i++) {
+    const chA = keyA[i]
+    const chB = keyB[i]
+    if (chA === chB) continue
+    const orderA = getEkiCharOrder(chA)
+    const orderB = getEkiCharOrder(chB)
+    if (orderA !== orderB) return orderA - orderB
+  }
+
+  if (keyA.length !== keyB.length) {
+    return keyA.length - keyB.length
+  }
+  return a.localeCompare(b, 'et')
+}
+
 export function compareLeaderboardEntries(
   a: Omit<LeaderboardEntry, 'rank'>,
   b: Omit<LeaderboardEntry, 'rank'>,
@@ -70,11 +137,11 @@ export function compareLeaderboardEntries(
   if (b.thirdPlaces !== a.thirdPlaces) {
     return b.thirdPlaces - a.thirdPlaces
   }
-  // 5. Lisaks rohkem osalemisi, seejärel tähestikuline järjekord
+  // 5. Lisaks rohkem osalemisi, seejärel EKI eesti tähestiku järjekord
   if (b.participations !== a.participations) {
     return b.participations - a.participations
   }
-  return a.name.localeCompare(b.name, 'et')
+  return compareEstonian(a.name, b.name)
 }
 
 export function calculateLeaderboard(
@@ -156,7 +223,7 @@ export function getPlayerMeetingHistory(
   history.sort((a, b) => {
     const dateDiff = b.meetingDate.localeCompare(a.meetingDate)
     if (dateDiff !== 0) return dateDiff
-    return b.meetingName.localeCompare(a.meetingName, 'et')
+    return compareEstonian(b.meetingName, a.meetingName)
   })
 
   return history
