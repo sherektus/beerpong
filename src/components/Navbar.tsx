@@ -1,0 +1,133 @@
+import { CalendarDays, Database, Trophy, Users } from 'lucide-react'
+import type { ActiveTab } from '../types'
+
+interface NavbarProps {
+  activeTab: ActiveTab
+  onSelectTab: (tab: ActiveTab) => void
+  onOpenDataModal: () => void
+  meetingsCount: number
+  playersCount: number
+}
+
+export function Navbar({
+  activeTab,
+  onSelectTab,
+  onOpenDataModal,
+  meetingsCount,
+  playersCount,
+}: NavbarProps) {
+  const navItems: Array<{
+    id: ActiveTab
+    label: string
+    icon: typeof Trophy
+    badge?: number
+  }> = [
+    { id: 'leaderboard', label: 'Üldedetabel', icon: Trophy },
+    { id: 'meetings', label: 'Üldkoosolekud', icon: CalendarDays, badge: meetingsCount },
+    { id: 'players', label: 'Mängijad', icon: Users, badge: playersCount },
+  ]
+
+  return (
+    <header className="sticky top-0 z-40 border-b border-amber-400/15 bg-[#070e1d]/90 backdrop-blur-xl">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6">
+        <div className="flex items-center justify-between gap-4 h-16 sm:h-20">
+          {/* Logo & pealkiri */}
+          <button
+            type="button"
+            onClick={() => onSelectTab('leaderboard')}
+            className="flex items-center gap-3 text-left group cursor-pointer shrink-0"
+          >
+            <div className="flex items-center justify-center w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-gradient-to-br from-amber-300 via-amber-400 to-yellow-600 text-slate-950 shadow-[0_0_24px_rgba(245,197,66,0.28)] group-hover:scale-105 transition-transform shrink-0">
+              <Trophy className="w-5 h-5 sm:w-6 sm:h-6 stroke-[2.2]" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="font-[var(--font-display)] font-extrabold tracking-tight text-sm sm:text-base md:text-lg text-white whitespace-nowrap">
+                  BEERPONGI{' '}
+                  <span className="text-amber-400">2026/2027</span>
+                </span>
+              </div>
+              <p className="text-[10px] sm:text-[11px] font-semibold tracking-[0.08em] text-slate-400 uppercase whitespace-nowrap">
+                Üldkoosolekute punktitabel
+              </p>
+            </div>
+          </button>
+
+          {/* Desktop navigeerimine */}
+          <nav
+            className="hidden md:flex items-center gap-1 p-1 rounded-2xl bg-[#0b152b] border border-slate-700/50"
+            aria-label="Põhimenüü"
+          >
+            {navItems.map((item) => {
+              const Icon = item.icon
+              const isActive = activeTab === item.id
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onSelectTab(item.id)}
+                  className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-all cursor-pointer ${
+                    isActive
+                      ? 'bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 shadow-[0_0_18px_rgba(245,197,66,0.25)]'
+                      : 'text-slate-300 hover:text-white hover:bg-slate-800/70'
+                  }`}
+                >
+                  <Icon className="w-4 h-4" />
+                  <span>{item.label}</span>
+                  {item.badge !== undefined && item.badge > 0 && (
+                    <span
+                      className={`px-1.5 py-0.5 text-[11px] font-bold rounded-md tabular-nums ${
+                        isActive
+                          ? 'bg-slate-950/20 text-slate-950'
+                          : 'bg-slate-800 text-slate-300'
+                      }`}
+                    >
+                      {item.badge}
+                    </span>
+                  )}
+                </button>
+              )
+            })}
+          </nav>
+
+          {/* Andmete import / eksport nupp */}
+          <button
+            type="button"
+            onClick={onOpenDataModal}
+            className="flex items-center gap-2 px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-[#101e3b] hover:bg-[#16284f] text-amber-300 border border-amber-400/30 hover:border-amber-400/50 transition-all shrink-0 cursor-pointer"
+          >
+            <Database className="w-4 h-4" />
+            <span className="hidden sm:inline">Import / Eksport</span>
+            <span className="sm:hidden">Andmed</span>
+          </button>
+        </div>
+
+        {/* Mobiili navigeerimine */}
+        <nav
+          className="md:hidden grid grid-cols-3 gap-1.5 pb-3"
+          aria-label="Mobiilimenüü"
+        >
+          {navItems.map((item) => {
+            const Icon = item.icon
+            const isActive = activeTab === item.id
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onSelectTab(item.id)}
+                className={`flex items-center justify-center gap-1 px-1.5 py-2.5 rounded-xl text-[11px] font-semibold transition-all cursor-pointer ${
+                  isActive
+                    ? 'bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 shadow-md shadow-amber-500/20'
+                    : 'bg-[#0c162c] text-slate-300 border border-slate-800'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <span className="whitespace-nowrap">{item.label}</span>
+              </button>
+            )
+          })}
+        </nav>
+      </div>
+    </header>
+  )
+}
