@@ -251,8 +251,8 @@ export function downloadImportTemplateExcel(): void {
 
 // --- Exceli (.xlsx) nutikas import ---
 
-function parseDateValue(value: unknown, fallbackDate: string): string {
-  if (value === null || value === undefined || value === '') return fallbackDate
+function tryParseDateValue(value: unknown): string | null {
+  if (value === null || value === undefined || value === '') return null
 
   if (value instanceof Date && !Number.isNaN(value.getTime())) {
     const y = value.getFullYear()
@@ -269,6 +269,8 @@ function parseDateValue(value: unknown, fallbackDate: string): string {
   }
 
   const str = String(value).trim()
+  if (!str) return null
+
   // YYYY-MM-DD
   const isoMatch = str.match(/(\d{4})[-./](\d{1,2})[-./](\d{1,2})/)
   if (isoMatch) {
@@ -282,7 +284,11 @@ function parseDateValue(value: unknown, fallbackDate: string): string {
     return `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`
   }
 
-  return fallbackDate
+  return null
+}
+
+function parseDateValue(value: unknown, fallbackDate: string): string {
+  return tryParseDateValue(value) ?? fallbackDate
 }
 
 function extractDateFromHeader(header: string, fallbackDate: string): { cleanName: string; date: string } {
@@ -515,15 +521,26 @@ export function parseExcelWorkbook(
 
     const meetingsMap = new Map<
       string,
-      { name: string; date: string; results: Map<string, { playerName: string; placement: Placement }> }
+      {
+        name: string
+        date: string | null
+        results: Map<string, { playerName: string; placement: Placement }>
+      }
     >()
+    const lastKeyByMeetingName = new Map<string, string>()
+    let lastMeetingName = ''
 
     for (let i = 0; i < dataRows.length; i++) {
       const row = dataRows[i]
       if (!Array.isArray(row)) continue
-      const meetingName = String(row[meetingColIdx] ?? '').trim()
+      const rawMeetingName = String(row[meetingColIdx] ?? '').trim()
       const playerName = normalizePlayerName(String(row[playerColIdx] ?? ''))
       const rawVal = row[resultColIdx]
+
+      if (rawMeetingName) {
+        lastMeetingName = rawMeetingName
+      }
+      const meetingName = rawMeetingName || lastMeetingName
       if (!meetingName || !playerName) continue
 
       const placement = parsePlacementCell(rawVal, resolvedMode)
@@ -534,13 +551,34 @@ export function parseExcelWorkbook(
         continue
       }
 
-      const meetingDate = dateColIdx !== -1 ? parseDateValue(row[dateColIdx], today) : today
-      const meetingKey = `${meetingName.toLocaleLowerCase('et')}__${meetingDate}`
+      const nameKey = meetingName.toLocaleLowerCase('et')
+      const explicitDate = dateColIdx !== -1 ? tryParseDateValue(row[dateColIdx]) : null
+
+      let meetingKey: string
+      if (explicitDate) {
+        // Kui sama nimega koosolek loodi varem tühja kuupäevaga, liidame selle sama koosoleku külge
+        const undatedKey = `${nameKey}__`
+        const datedKey = `${nameKey}__${explicitDate}`
+        if (meetingsMap.has(undatedKey) && !meetingsMap.has(datedKey)) {
+          const existingUndated = meetingsMap.get(undatedKey)!
+          existingUndated.date = explicitDate
+          meetingsMap.delete(undatedKey)
+          meetingsMap.set(datedKey, existingUndated)
+        }
+        meetingKey = datedKey
+        lastKeyByMeetingName.set(nameKey, datedKey)
+      } else {
+        // Tühi/ühendatud kuupäeva lahter: kasuta sama koosoleku viimati nähtud kuupäeva
+        meetingKey = lastKeyByMeetingName.get(nameKey) ?? `${nameKey}__`
+        if (!lastKeyByMeetingName.has(nameKey)) {
+          lastKeyByMeetingName.set(nameKey, meetingKey)
+        }
+      }
 
       if (!meetingsMap.has(meetingKey)) {
         meetingsMap.set(meetingKey, {
           name: meetingName,
-          date: meetingDate,
+          date: explicitDate,
           results: new Map(),
         })
       }
@@ -558,7 +596,7 @@ export function parseExcelWorkbook(
 
     const meetings = Array.from(meetingsMap.values()).map((m) => ({
       name: m.name,
-      date: m.date,
+      date: m.date ?? today,
       results: Array.from(m.results.values()),
     }))
 

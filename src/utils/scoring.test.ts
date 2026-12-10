@@ -221,4 +221,31 @@ describe('Exceli, CSV ja varukoopia import/eksport', () => {
     expect(restored.meetings).toHaveLength(1)
     expect(restored.meetings[0].results).toHaveLength(2)
   })
+
+  it('hoiab ühe koosoleku koos ka siis, kui kuupäev või koosoleku nimi on ainult esimesel real', () => {
+    const wb = XLSX.utils.book_new()
+    const ws = XLSX.utils.aoa_to_sheet([
+      ['Üldkoosolek', 'Kuupäev', 'Mängija', 'Tulemus'],
+      ['1. üldkoosolek', '24.09.2026', 'Voldemar Nuut', '1. koht'],
+      ['1. Üldkoosolek', '', 'Rene Nääs', '1. koht'],
+      ['', '', 'Kadi-Riin Kutser', '2. koht'],
+      ['2. üldkoosolek', '22.10.2026', 'Trevon Peek', 'Osales'],
+      ['2. üldkoosolek', '', 'Mark Weber', '1. koht'],
+    ])
+    XLSX.utils.book_append_sheet(wb, ws, 'Kõik tulemused')
+
+    const preview = parseExcelWorkbook(wb, 'auto')
+    expect(preview.meetingsCount).toBe(2)
+    expect(preview.resultsCount).toBe(5)
+    expect(preview.meetings[0]).toMatchObject({
+      name: '1. üldkoosolek',
+      date: '2026-09-24',
+    })
+    expect(preview.meetings[0].results).toHaveLength(3)
+    expect(preview.meetings[1]).toMatchObject({
+      name: '2. üldkoosolek',
+      date: '2026-10-22',
+    })
+    expect(preview.meetings[1].results).toHaveLength(2)
+  })
 })
