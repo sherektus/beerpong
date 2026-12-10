@@ -9,6 +9,7 @@ import {
 import {
   calculateLeaderboard,
   compareEstonian,
+  compareEstonianBySurname,
   EKI_ESTONIAN_ALPHABET,
   getPlayerMeetingHistory,
 } from './scoring'
@@ -105,10 +106,10 @@ describe('Punktide arvutamine ja edetabeli järjestus', () => {
     expect(lb.map((e) => e.rank)).toEqual([1, 2, 3, 4])
   })
 
-  it('paneb täpselt võrdsete näitajatega mängijad tähestiku järgi järjestikustele kohtadele (1., 2., 3.)', () => {
+  it('paneb täpselt võrdsete näitajatega mängijad perekonnanime (EKI tähestik) järgi järjestikustele kohtadele (1., 2., 3.)', () => {
     const tiedPlayers: Player[] = [
-      { id: 'a', name: 'Voldemar Nuut', createdAt: '2026-09-01T10:00:00Z' },
-      { id: 'b', name: 'Rene Nääs', createdAt: '2026-09-01T10:00:00Z' },
+      { id: 'a', name: 'Rene Nääs', createdAt: '2026-09-01T10:00:00Z' },
+      { id: 'b', name: 'Voldemar Nuut', createdAt: '2026-09-01T10:00:00Z' },
       { id: 'c', name: 'Ats Heinvere', createdAt: '2026-09-01T10:00:00Z' },
     ]
     const meetings: Meeting[] = [
@@ -126,8 +127,16 @@ describe('Punktide arvutamine ja edetabeli järjestus', () => {
     ]
 
     const lb = calculateLeaderboard(tiedPlayers, meetings)
-    expect(lb.map((e) => e.name)).toEqual(['Ats Heinvere', 'Rene Nääs', 'Voldemar Nuut'])
+    // Heinvere (H) < Nuut (Nu) < Nääs (Nä), sest EKI tähestikus on u enne ä-d!
+    expect(lb.map((e) => e.name)).toEqual(['Ats Heinvere', 'Voldemar Nuut', 'Rene Nääs'])
     expect(lb.map((e) => e.rank)).toEqual([1, 2, 3])
+
+    // Sama perekonnanime korral järjestab eesnime järgi
+    expect(
+      ['Mari Tamm', 'Jaan Tamm', 'Hannah Helene Metspalu', 'Kadi-Riin Kutser'].sort(
+        compareEstonianBySurname,
+      ),
+    ).toEqual(['Kadi-Riin Kutser', 'Hannah Helene Metspalu', 'Jaan Tamm', 'Mari Tamm'])
   })
 
   it('järjestab nimed täpselt EKI eesti-ladina tähestiku järgi (S < Š < Z < Ž < T ja V < W < Õ < Ä < Ö < Ü < X < Y)', () => {

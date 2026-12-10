@@ -15,7 +15,7 @@ import { useMemo, useRef, useState } from 'react'
 import { PlacementBadge } from '../components/PlacementBadge'
 import type { Meeting, Placement, Player } from '../types'
 import {
-  compareEstonian,
+  compareEstonianBySurname,
   formatEstonianDate,
   getPointsForPlacement,
   PLACEMENT_OPTIONS,
@@ -98,7 +98,7 @@ export function MeetingDetailView({
     () =>
       players
         .filter((p) => !addedPlayerIds.has(p.id))
-        .sort((a, b) => compareEstonian(a.name, b.name)),
+        .sort((a, b) => compareEstonianBySurname(a.name, b.name)),
     [players, addedPlayerIds],
   )
 
@@ -113,7 +113,7 @@ export function MeetingDetailView({
       .sort((a, b) => {
         const orderDiff = PLACEMENT_ORDER[a.placement] - PLACEMENT_ORDER[b.placement]
         if (orderDiff !== 0) return orderDiff
-        return compareEstonian(a.player.name, b.player.name)
+        return compareEstonianBySurname(a.player.name, b.player.name)
       })
   }, [meeting.results, playerMap])
 

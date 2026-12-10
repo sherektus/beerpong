@@ -13,7 +13,7 @@ import { useMemo, useState } from 'react'
 import { PlacementBadge } from '../components/PlacementBadge'
 import type { Meeting, Placement, Player } from '../types'
 import {
-  compareEstonian,
+  compareEstonianBySurname,
   formatEstonianDate,
   getTodayIsoDate,
   PLACEMENT_ORDER,
@@ -218,7 +218,7 @@ export function MeetingsPage({
               .sort((a, b) => {
                 const diff = PLACEMENT_ORDER[a.placement] - PLACEMENT_ORDER[b.placement]
                 if (diff !== 0) return diff
-                return compareEstonian(a.player.name, b.player.name)
+                return compareEstonianBySurname(a.player.name, b.player.name)
               })
 
             const winners = orderedParticipants.filter((p) => p.placement === 'first')

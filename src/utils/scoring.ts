@@ -117,6 +117,28 @@ export function compareEstonian(a: string, b: string): number {
   return a.localeCompare(b, 'et')
 }
 
+function splitEstonianName(fullName: string): { surname: string; givenName: string } {
+  const normalized = normalizePlayerName(fullName)
+  if (!normalized) return { surname: '', givenName: '' }
+  const parts = normalized.split(' ')
+  if (parts.length === 1) {
+    return { surname: parts[0], givenName: '' }
+  }
+  const surname = parts[parts.length - 1]
+  const givenName = parts.slice(0, -1).join(' ')
+  return { surname, givenName }
+}
+
+export function compareEstonianBySurname(a: string, b: string): number {
+  const nameA = splitEstonianName(a)
+  const nameB = splitEstonianName(b)
+  const surnameDiff = compareEstonian(nameA.surname, nameB.surname)
+  if (surnameDiff !== 0) return surnameDiff
+  const givenDiff = compareEstonian(nameA.givenName, nameB.givenName)
+  if (givenDiff !== 0) return givenDiff
+  return compareEstonian(a, b)
+}
+
 export function compareLeaderboardEntries(
   a: Omit<LeaderboardEntry, 'rank'>,
   b: Omit<LeaderboardEntry, 'rank'>,
@@ -137,11 +159,11 @@ export function compareLeaderboardEntries(
   if (b.thirdPlaces !== a.thirdPlaces) {
     return b.thirdPlaces - a.thirdPlaces
   }
-  // 5. Lisaks rohkem osalemisi, seejärel EKI eesti tähestiku järjekord
+  // 5. Lisaks rohkem osalemisi, seejärel perekonnanime järgi (EKI eesti tähestik)
   if (b.participations !== a.participations) {
     return b.participations - a.participations
   }
-  return compareEstonian(a.name, b.name)
+  return compareEstonianBySurname(a.name, b.name)
 }
 
 export function calculateLeaderboard(

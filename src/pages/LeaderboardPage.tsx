@@ -469,7 +469,7 @@ export function LeaderboardPage({
           <div className="px-4 sm:px-6 py-3 bg-[#081021] border-t border-slate-800/80 text-[11px] sm:text-xs text-slate-400 flex flex-wrap items-center justify-between gap-2">
             <span>
               Järjestus: 1) Punkte kokku → 2) Rohkem 1. kohti → 3) Rohkem 2. kohti → 4) Rohkem 3.
-              kohti → 5) Tähestikuline järjekord.
+              kohti → 5) Perekonnanime järgi (EKI tähestik).
             </span>
             <span>Vajuta mängija nimele, et näha personaalset statistikat.</span>
           </div>
