@@ -1,6 +1,6 @@
 import { Loader2, Trophy } from 'lucide-react'
 import { useCallback, useMemo, useState } from 'react'
-import { ConfirmModal } from './components/ConfirmModal'
+import { ConfirmModal, type DoubleControlConfig } from './components/ConfirmModal'
 import { DataModal } from './components/DataModal'
 import { GuideModal } from './components/GuideModal'
 import { Navbar } from './components/Navbar'
@@ -33,6 +33,7 @@ interface ConfirmState {
   message: string
   confirmLabel: string
   variant: 'danger' | 'warning'
+  doubleControl?: DoubleControlConfig
   onConfirm: () => void
 }
 
@@ -67,6 +68,7 @@ export default function App() {
     lastSyncedAt,
     unlockEditMode,
     lockEditMode,
+    verifyDoubleControl,
     clearAuthError,
     refreshFromCloud,
     switchSeason,
@@ -198,6 +200,10 @@ export default function App() {
         message: `Kas oled kindel, et soovid eemaldada hooaja/ürituse „${target.season}“ (${target.playersCount} mängijat, ${target.meetingsCount} võistlust)?`,
         confirmLabel: 'Kustuta',
         variant: 'danger',
+        doubleControl: {
+          keyword: 'KUSTUTA',
+          verifyPassword: verifyDoubleControl,
+        },
         onConfirm: () => {
           setConfirmState(null)
           void deleteSeason(target.season).then((res) => {
@@ -212,7 +218,7 @@ export default function App() {
         },
       })
     },
-    [deleteSeason, notify],
+    [deleteSeason, notify, verifyDoubleControl],
   )
 
   // --- Kinnitustega kustutamised ---
@@ -289,6 +295,10 @@ export default function App() {
       message: `Kas oled kindel, et soovid kustutada kõik ${data.players.length} mängijat ja ${data.meetings.length} üldkoosolekut hooajast/üritusest „${activeSeason}“? Teised hooajad jäävad alles.`,
       confirmLabel: 'Tühjenda andmed',
       variant: 'danger',
+      doubleControl: {
+        keyword: 'KUSTUTA',
+        verifyPassword: verifyDoubleControl,
+      },
       onConfirm: () => {
         clearAllData()
         setSelectedMeetingId(null)
@@ -297,7 +307,7 @@ export default function App() {
         notify('info', `Hooaja/ürituse „${activeSeason}“ andmed tühjendati.`)
       },
     })
-  }, [activeSeason, clearAllData, data.meetings.length, data.players.length, notify])
+  }, [activeSeason, clearAllData, data.meetings.length, data.players.length, notify, verifyDoubleControl])
 
   // --- CRUD ümbrised koos tagasisidega ---
   const handleAddPlayer = useCallback(
@@ -423,6 +433,10 @@ export default function App() {
             'Valisid impordirežiimi „Asenda kõik andmed“. Senised mängijad ja üldkoosolekud kustutatakse ning asendatakse Exceli faili sisuga.',
           confirmLabel: 'Asenda andmed',
           variant: 'warning',
+          doubleControl: {
+            keyword: 'ASENDA',
+            verifyPassword: verifyDoubleControl,
+          },
           onConfirm: () => {
             setConfirmState(null)
             execute()
@@ -432,7 +446,7 @@ export default function App() {
         execute()
       }
     },
-    [data.meetings.length, data.players.length, importFromExcelPreview, notify],
+    [data.meetings.length, data.players.length, importFromExcelPreview, notify, verifyDoubleControl],
   )
 
   const handleRestoreBackup = useCallback(
@@ -453,6 +467,10 @@ export default function App() {
           message: `Praegused andmed (${data.players.length} mängijat, ${data.meetings.length} üldkoosolekut) asendatakse varukoopiaga (${restored.players.length} mängijat, ${restored.meetings.length} üldkoosolekut).`,
           confirmLabel: 'Taasta varukoopia',
           variant: 'warning',
+          doubleControl: {
+            keyword: 'TAASTA',
+            verifyPassword: verifyDoubleControl,
+          },
           onConfirm: () => {
             setConfirmState(null)
             execute()
@@ -462,7 +480,7 @@ export default function App() {
         execute()
       }
     },
-    [data.meetings.length, data.players.length, notify, restoreData],
+    [data.meetings.length, data.players.length, notify, restoreData, verifyDoubleControl],
   )
 
   const handleSelectTab = (tab: ActiveTab) => {
@@ -773,13 +791,14 @@ export default function App() {
         onNotify={notify}
       />
 
-      {/* Kinnitusaken (kustutamine / asendamine) */}
+      {/* Kinnitusaken (kustutamine / asendamine koos administraatori topeltkontrolliga) */}
       <ConfirmModal
         isOpen={Boolean(confirmState)}
         title={confirmState?.title ?? ''}
         message={confirmState?.message ?? ''}
         confirmLabel={confirmState?.confirmLabel}
         variant={confirmState?.variant}
+        doubleControl={confirmState?.doubleControl}
         onConfirm={() => confirmState?.onConfirm()}
         onCancel={() => setConfirmState(null)}
       />

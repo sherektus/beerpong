@@ -76,10 +76,10 @@ export function PasscodeGate({
             </div>
             <div>
               <h2 id="passcode-modal-title" className="text-base sm:text-lg font-extrabold text-white">
-                Sisene muutmisrežiimi
+                Administraatori sisselogimine
               </h2>
               <p className="text-xs text-slate-400">
-                Edetabelit saad vaadata vabalt, muutmiseks on vaja koodi.
+                Edetabel on kõigile avalik. Muutmiseks sisesta administraatori parool.
               </p>
             </div>
           </div>
@@ -100,7 +100,7 @@ export function PasscodeGate({
               htmlFor="passcode-input"
               className="block text-xs font-semibold text-slate-400 uppercase tracking-wider"
             >
-              Ligipääsukood
+              Administraatori parool
             </label>
             <div className="relative">
               <input
@@ -110,7 +110,7 @@ export function PasscodeGate({
                 onChange={(e) => setPasscode(e.target.value)}
                 autoFocus
                 autoComplete="current-password"
-                placeholder="Sisesta muutmiskood..."
+                placeholder="Sisesta administraatori parool..."
                 disabled={isSubmitting}
                 className="w-full pl-4 pr-11 py-3 rounded-xl bg-[#060c18] border border-slate-700/80 focus:border-amber-400 text-white text-sm sm:text-base placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-400/25 disabled:opacity-60"
               />
